@@ -344,24 +344,6 @@ public class IrohNode {
         return ALPN.getBytes(StandardCharsets.UTF_8);
     }
 
-    private static String describeAlpn(byte[] alpn) {
-        return alpn == null ? "" : new String(alpn, StandardCharsets.UTF_8);
-    }
-
-    private static String describeAlpns(List<byte[]> alpns) {
-        if (alpns == null || alpns.isEmpty()) {
-            return "";
-        }
-        StringBuilder result = new StringBuilder();
-        for (byte[] alpn : alpns) {
-            if (result.length() > 0) {
-                result.append(", ");
-            }
-            result.append(describeAlpn(alpn));
-        }
-        return result.toString();
-    }
-
     private Listener listener;
     private volatile OnMessageListener messageListener;
     private volatile OnTypingListener typingListener;
@@ -456,8 +438,6 @@ public class IrohNode {
     /** Пауза после stop() перед рестартом узла при смене сети. */
     private static final long NETWORK_RESTART_SETTLE_MS = 200L;
     private volatile String deviceId = "";
-    private static final String TIMING_TAG = "TIMING";
-    private volatile long irohStartRequestedAtMs = 0L;
     private final AtomicBoolean firstMdnsTimingLogged = new AtomicBoolean(false);
     private final AtomicBoolean firstOutgoingMessageTimingLogged = new AtomicBoolean(false);
     private final AtomicBoolean firstIncomingMessageTimingLogged = new AtomicBoolean(false);
@@ -638,11 +618,11 @@ public class IrohNode {
         if (exec.isShutdown()) {
             exec = Executors.newSingleThreadExecutor();
         }
-        irohStartRequestedAtMs = System.currentTimeMillis();
+        IrohLogUtils.markStart();
         firstMdnsTimingLogged.set(false);
         firstOutgoingMessageTimingLogged.set(false);
         firstIncomingMessageTimingLogged.set(false);
-        timing("Iroh start requested");
+        IrohLogUtils.timing("Iroh start requested");
         final Context appCtx = ctx != null ? ctx.getApplicationContext() : null;
         if (appCtx != null) {
             appContext = appCtx;
@@ -719,28 +699,28 @@ public class IrohNode {
                     builder.relayMode(RelayMode.Companion.customFromUrls(
                             Collections.singletonList(relayUrl)));
                     Log.i(TAG, "Relay: custom relay configured = " + relayUrl);
-                    NetworkFileLogger.log("Relay configured: " + relayUrl);
+                    NetworkFileLogger.log("IrohNode", "Relay configured: " + relayUrl);
                 } catch (Throwable t) {
                     Log.w(TAG, "Relay: failed to configure custom relay: " + t);
                     try {
                         builder.relayMode(RelayMode.Companion.defaultMode());
                         Log.i(TAG, "Relay: default n0 relay mode enabled as fallback");
-                        NetworkFileLogger.log("Relay configured: default n0 fallback");
+                        NetworkFileLogger.log("IrohNode", "Relay configured: default n0 fallback");
                     } catch (Throwable fallbackError) {
                         Log.e(TAG, "Relay: failed to enable default relay mode: "
                                 + fallbackError);
-                        NetworkFileLogger.log("Relay fail: default config: " + fallbackError);
+                        NetworkFileLogger.log("IrohNode", "Relay fail: default config: " + fallbackError);
                     }
                 }
             } else {
                 try {
                     builder.relayMode(RelayMode.Companion.defaultMode());
                     Log.i(TAG, "Relay: default n0 relay mode enabled");
-                    NetworkFileLogger.log("Relay configured: default n0");
+                    NetworkFileLogger.log("IrohNode", "Relay configured: default n0");
                 } catch (Throwable fallbackError) {
                     Log.e(TAG, "Relay: failed to enable default relay mode: "
                             + fallbackError);
-                    NetworkFileLogger.log("Relay fail: default config: " + fallbackError);
+                    NetworkFileLogger.log("IrohNode", "Relay fail: default config: " + fallbackError);
                 }
             }
             // Постоянный секретный ключ: endpointId не меняется между запусками.
@@ -793,7 +773,7 @@ public class IrohNode {
             }
             try {
                 endpoint.setAlpns(supportedAlpns());
-                Log.i(TAG, "Iroh: ALPN active = " + describeAlpns(supportedAlpns()));
+                Log.i(TAG, "Iroh: ALPN active = " + IrohLogUtils.describeAlpns(supportedAlpns()));
             } catch (Throwable t) {
                 failStart("activating ALPN", t);
                 return;
@@ -832,13 +812,13 @@ public class IrohNode {
                 Log.i(TAG, "Iroh: device_id attached to profile = " + deviceId);
             }
             try {
-                Log.i(TAG, "Iroh: host address = " + describeAddr(endpoint.addr()));
+                Log.i(TAG, "Iroh: host address = " + IrohLogUtils.describeAddr(endpoint.addr()));
                 Log.i(TAG, "Iroh: bound sockets = " + endpoint.boundSockets());
             } catch (Throwable t) {
                 Log.w(TAG, "Iroh: failed to read host address: " + t);
             }
             notifyStarted(endpointId);
-            timing("Iroh started: id=" + endpointId);
+            IrohLogUtils.timing("Iroh started: id=" + endpointId);
             startDiscovery();
             startTopicDiscovery();
             sendStartupPexAnnounce();
@@ -858,27 +838,27 @@ public class IrohNode {
     private void startNetworkStrategy(Endpoint ep) {
         String type = NetworkType.current(appContext);
         Log.i(TAG, "Network: startup type = " + type);
-        timing("network strategy: " + type);
+        IrohLogUtils.timing("network strategy: " + type);
 
         if (NetworkType.WIFI.equals(type)) {
-            timing("Wi-Fi: mDNS only; P2P subnet scan disabled in favor of Iroh topic discovery");
+            IrohLogUtils.timing("Wi-Fi: mDNS only; P2P subnet scan disabled in favor of Iroh topic discovery");
             startMdnsDiscovery();
             ioExec.submit(() -> {
                 // Relay — только страховка: если за 15 секунд прямого P2P нет.
                 sleepQuietly(15000L);
                 if (hasActiveDirectP2PConnection()) {
-                    timing("Wi-Fi: relay fallback skipped, direct P2P connection present");
+                    IrohLogUtils.timing("Wi-Fi: relay fallback skipped, direct P2P connection present");
                     Log.i(TAG, "Network: Wi-Fi relay fallback skipped, direct P2P connection present");
                     return;
                 }
-                timing("Wi-Fi: relay fallback start");
+                IrohLogUtils.timing("Wi-Fi: relay fallback start");
                 connectConfiguredRelay(ep);
             });
             return;
         }
         if (NetworkType.CELLULAR.equals(type)) {
             // В LTE локального P2P нет: Relay нужен сразу как единственный путь.
-            timing("LTE: relay start");
+            IrohLogUtils.timing("LTE: relay start");
             Log.i(TAG, "Network: LTE -> P2P subnet scan skipped, relay start");
             ioExec.submit(() -> connectConfiguredRelay(ep));
             return;
@@ -887,7 +867,7 @@ public class IrohNode {
         Log.i(TAG, "Network: " + type + " -> P2P subnet scan skipped, relay fallback");
         ioExec.submit(() -> {
             sleepQuietly(15000L);
-            timing("network fallback: relay start");
+            IrohLogUtils.timing("network fallback: relay start");
             connectConfiguredRelay(ep);
         });
     }
@@ -982,7 +962,7 @@ public class IrohNode {
                             homeRelayUrl = "";
                             seedRelayActive = false;
                             Log.i(TAG, "Relay: no home relay connection, will retry");
-                            NetworkFileLogger.log("Relay fail: no home relay connection");
+                            NetworkFileLogger.log("IrohNode", "Relay fail: no home relay connection");
                             if (n0Online) {
                                 n0Online = false;
                                 n0OnlineRequested.set(false);
@@ -998,12 +978,12 @@ public class IrohNode {
                             seedRelayActive = seedRelay;
                             Log.i(TAG, "Relay: fallback relay = " + homeRelayUrl
                                     + ", seed relay active = " + seedRelayActive);
-                            NetworkFileLogger.log("Relay connected: " + homeRelayUrl
+                            NetworkFileLogger.log("IrohNode", "Relay connected: " + homeRelayUrl
                                     + ", seed=" + seedRelayActive);
                         }
                     } catch (Throwable t) {
                         Log.w(TAG, "Relay: callback failed: " + t);
-                        NetworkFileLogger.log("Relay fail: callback: " + t);
+                        NetworkFileLogger.log("IrohNode", "Relay fail: callback: " + t);
                     }
                     return Unit.INSTANCE;
                 }
@@ -1013,7 +993,7 @@ public class IrohNode {
             Log.i(TAG, "Iroh: relay watcher registered");
         } catch (Throwable t) {
             Log.w(TAG, "Iroh: relay watcher registration failed: " + t);
-            NetworkFileLogger.log("Relay fail: watcher registration: " + t);
+            NetworkFileLogger.log("IrohNode", "Relay fail: watcher registration: " + t);
         }
 
         try {
@@ -1078,10 +1058,10 @@ public class IrohNode {
             }
             String peer = peerId.trim();
             Log.i(TAG, "mDNS: found peer " + peer + " addrs=" + address);
-            NetworkFileLogger.log("Peer found (mDNS): " + peer + " addrs=" + address);
+            NetworkFileLogger.log("IrohNode", "Peer found (mDNS): " + peer + " addrs=" + address);
             P2PNode.getInstance().rememberPeerFromMdns(peer, address);
             if (firstMdnsTimingLogged.compareAndSet(false, true)) {
-                timing("first mDNS hit: peer=" + peer + ", addrs=" + address);
+                IrohLogUtils.timing("first mDNS hit: peer=" + peer + ", addrs=" + address);
             }
             // mDNS даёт прямой IP:port пира. Сохраняем его всегда, даже если
             // собственные direct-адреса ещё не получены: это единственный
@@ -1143,7 +1123,7 @@ public class IrohNode {
                 offeredAlpn = "";
                 Log.w("IrohDebug", "Remote ALPN unavailable: " + alpnError);
             }
-            Log.d("IrohDebug", "Local ALPN: " + describeAlpns(supportedAlpns())
+            Log.d("IrohDebug", "Local ALPN: " + IrohLogUtils.describeAlpns(supportedAlpns())
                     + ", Remote ALPN: " + offeredAlpn);
             if (ALPN_GOSSIP.equals(offeredAlpn)
                     || ALPN_TOPIC_DISCOVERY.equals(offeredAlpn)) {
@@ -1179,7 +1159,7 @@ public class IrohNode {
             }
             String remote = conn.remoteId().toString();
             connections.put(remote, conn);
-            NetworkFileLogger.log("P2P connect (incoming): " + remote);
+            NetworkFileLogger.log("IrohNode", "P2P connect (incoming): " + remote);
             if (addKnownPeer(remote)) {
                 persistKnownPeers();
             }
@@ -1190,13 +1170,13 @@ public class IrohNode {
             sendExchangeOffersTo(remote);
             sendPriceUpdatesTo(remote);
             notifyPeerConnected(remote);
-            Log.d("IrohDebug", "Connected ALPN: " + describeAlpn(conn.alpn()));
+            Log.d("IrohDebug", "Connected ALPN: " + IrohLogUtils.describeAlpn(conn.alpn()));
             String dev = deviceId;
             if (dev != null && !dev.isEmpty()) {
-                log("Iroh: incoming connection from " + remote + ", ALPN = " + describeAlpn(conn.alpn())
+                log("Iroh: incoming connection from " + remote + ", ALPN = " + IrohLogUtils.describeAlpn(conn.alpn())
                         + " (device_id=" + dev + ")");
             } else {
-                log("Iroh: incoming connection from " + remote + ", ALPN = " + describeAlpn(conn.alpn()));
+                log("Iroh: incoming connection from " + remote + ", ALPN = " + IrohLogUtils.describeAlpn(conn.alpn()));
             }
             try {
                 Log.i(TAG, "Stability: connected to " + remote);
@@ -1223,10 +1203,10 @@ public class IrohNode {
                     RecvStream recv = bi.recv();
                     String text = IrohIo.receiveText(recv);
                     Log.d("IrohDebug", "Received raw (len="
-                            + (text == null ? 0 : text.length()) + "): " + logSnippet(text));
+                            + (text == null ? 0 : text.length()) + "): " + IrohLogUtils.logSnippet(text));
                     if (text == null || (!text.startsWith(PING_PREFIX)
                             && !text.startsWith(PONG_PREFIX))) {
-                        Log.i(TAG, "Received raw: " + logSnippet(text));
+                        Log.i(TAG, "Received raw: " + IrohLogUtils.logSnippet(text));
                     }
                     if (text != null && !text.isEmpty()) {
                         if (text.startsWith(PING_PREFIX)) {
@@ -1324,7 +1304,7 @@ public class IrohNode {
                                 continue;
                             }
                             if (firstIncomingMessageTimingLogged.compareAndSet(false, true)) {
-                                timing("first message received: peer=" + remote
+                                IrohLogUtils.timing("first message received: peer=" + remote
                                         + ", bytes=" + text.length());
                             }
                             notifyMessage(remote, text);
@@ -1837,7 +1817,7 @@ public class IrohNode {
                     return;
                 }
                 rememberAddr(addr);
-                Log.i(source, "Saved peer addressing: " + peer + " -> " + describeAddr(addr));
+                Log.i(source, "Saved peer addressing: " + peer + " -> " + IrohLogUtils.describeAddr(addr));
             } catch (Throwable t) {
                 Log.w(source, "Failed to save peer addressing for " + peer + ": " + t);
             }
@@ -2280,7 +2260,7 @@ public class IrohNode {
         }
         boolean changed = addKnownPeer(peer);
         if (changed) {
-            NetworkFileLogger.log("Peer found (PEX): " + peer);
+            NetworkFileLogger.log("IrohNode", "Peer found (PEX): " + peer);
         }
         String username = normalizeUsername(rawUsername);
         if (!username.isEmpty()) {
@@ -2602,7 +2582,7 @@ public class IrohNode {
         if (targets.isEmpty()) {
             Log.i(TAG, "PEX: cache empty, presence via relay=" + configuredSeedRelayUrl());
             try {
-                Log.i(TAG, "PEX: endpoint address = " + describeAddr(endpoint.addr()));
+                Log.i(TAG, "PEX: endpoint address = " + IrohLogUtils.describeAddr(endpoint.addr()));
             } catch (Throwable ignored) {
             }
             if (pexBootstrapScheduled.compareAndSet(false, true)) {
@@ -2718,8 +2698,8 @@ public class IrohNode {
             try {
                 Connection conn = getOrConnect(peer, true);
                 sendPexAnnounceTo(peer);
-                Log.i(TAG, "Chat: connected to " + peer + " via " + describeAlpn(conn.alpn())
-                        + " (" + describeConnectionRoute(conn) + ")");
+                Log.i(TAG, "Chat: connected to " + peer + " via " + IrohLogUtils.describeAlpn(conn.alpn())
+                        + " (" + IrohLogUtils.describeConnectionRoute(conn) + ")");
                 notifyPeerConnected(peer);
             } catch (Throwable t) {
                 Log.d(TAG, "Chat: connect failed for " + peer + ": " + t);
@@ -2740,7 +2720,7 @@ public class IrohNode {
         }
         Log.i(TAG, "Relay: using public n0 relay = " + relayUrl);
         Log.i(TAG, "Relay: endpoint registration is handled by relayMode");
-        timing("relay configured: " + relayUrl);
+        IrohLogUtils.timing("relay configured: " + relayUrl);
     }
 
     private void connectKnownPeers() {
@@ -3183,13 +3163,6 @@ public class IrohNode {
         for (String peer : getConnectedPeers()) {
             sendProfile(peer);
         }
-    }
-
-    private static String logSnippet(String text) {
-        if (text == null) {
-            return "";
-        }
-        return "<redacted:" + text.length() + " chars>";
     }
 
     private static String normalizeSearchQuery(String raw) {
@@ -5177,7 +5150,7 @@ public class IrohNode {
         // 0) Прямой адрес из mDNS/P2P — без ожидания DNS/Relay.
         EndpointAddr knownDirect = buildDirectFallback(peerId);
         if (knownDirect != null) {
-            Log.i(TAG, "resolve: found via known direct " + describeAddr(knownDirect));
+            Log.i(TAG, "resolve: found via known direct " + IrohLogUtils.describeAddr(knownDirect));
             return knownDirect;
         }
 
@@ -5193,7 +5166,7 @@ public class IrohNode {
             EndpointAddr a = lookupRemoteAddr(ep, peerId);
             if (hasAddressing(a)) {
                 rememberAddr(a);
-                Log.i(TAG, "resolve: found via Pkarr/DNS " + describeAddr(a));
+                Log.i(TAG, "resolve: found via Pkarr/DNS " + IrohLogUtils.describeAddr(a));
                 return a;
             }
             try {
@@ -5217,7 +5190,7 @@ public class IrohNode {
                 EndpointAddr a = buildDirectFallback(peerId);
                 if (a != null) {
                     rememberAddr(a);
-                    Log.i(TAG, "resolve: found via PEX " + describeAddr(a));
+                    Log.i(TAG, "resolve: found via PEX " + IrohLogUtils.describeAddr(a));
                     return a;
                 }
             }
@@ -5236,7 +5209,7 @@ public class IrohNode {
             try {
                 getOrConnect(target, true, false, RELAY_CONNECT_TIMEOUT_MS);
                 rememberAddr(relayAddr);
-                Log.i(TAG, "resolve: found via Relay " + describeAddr(relayAddr));
+                Log.i(TAG, "resolve: found via Relay " + IrohLogUtils.describeAddr(relayAddr));
                 return relayAddr;
             } catch (Throwable t) {
                 Log.w(TAG, "resolve: Relay failed for " + target + ": " + t);
@@ -5256,54 +5229,6 @@ public class IrohNode {
         } catch (Throwable t) {
             Log.w(TAG, "Iroh: remoteAddr lookup failed: " + t);
             return null;
-        }
-    }
-
-    /** Человекочитаемое описание адреса: id + relay + direct-адреса (или null). */
-    private static String describeAddr(EndpointAddr addr) {
-        if (addr == null) {
-            return "null";
-        }
-        try {
-            String relay = addr.relayUrl();
-            List<String> direct = addr.directAddresses();
-            return addr + " [relay=" + (relay == null || relay.isEmpty() ? "none" : relay)
-                    + ", direct=" + direct + "]";
-        } catch (Throwable t) {
-            return String.valueOf(addr);
-        }
-    }
-
-    /** Маршрут живого соединения: relay, direct или оба пути. */
-    private static String describeConnectionRoute(Connection conn) {
-        if (conn == null) {
-            return "unknown";
-        }
-        try {
-            List<PathSnapshot> paths = conn.paths();
-            if (paths == null || paths.isEmpty()) {
-                return "unknown";
-            }
-            boolean relay = false;
-            boolean direct = false;
-            List<String> details = new ArrayList<>();
-            for (PathSnapshot path : paths) {
-                if (path == null) {
-                    continue;
-                }
-                if (path.isRelay()) {
-                    relay = true;
-                }
-                if (path.isIp()) {
-                    direct = true;
-                }
-                details.add((path.isRelay() ? "relay" : path.isIp() ? "direct" : "path")
-                        + "=" + path.getRemoteAddr());
-            }
-            String kind = relay && direct ? "relay+direct" : relay ? "relay" : direct ? "direct" : "unknown";
-            return kind + " paths=" + details;
-        } catch (Throwable t) {
-            return "unknown";
         }
     }
 
@@ -5799,47 +5724,47 @@ public class IrohNode {
             // 1) Прямое подключение по известному IP (mDNS/P2P).
             if (!directAddress.isEmpty()) {
                 Log.i(TAG, "Connect: direct to " + directAddress);
-                timing("direct connect start: peer=" + target + ", ip=" + directAddress);
+                IrohLogUtils.timing("direct connect start: peer=" + target + ", ip=" + directAddress);
                 try {
                     getOrConnect(target, false, true, DIRECT_CONNECT_TIMEOUT_MS);
                     Log.i(TAG, "connect: result = success (direct) to " + target);
-                    NetworkFileLogger.log("P2P connect (direct): " + target
+                    NetworkFileLogger.log("IrohNode", "P2P connect (direct): " + target
                             + " via " + directAddress);
-                    timing("direct connect ok: peer=" + target + ", ip=" + directAddress);
+                    IrohLogUtils.timing("direct connect ok: peer=" + target + ", ip=" + directAddress);
                     if (callback != null) {
                         callback.onSuccess(target);
                     }
                     return;
                 } catch (Throwable t) {
                     lastError = t;
-                    timing("direct connect failed: peer=" + target + ", ip=" + directAddress);
+                    IrohLogUtils.timing("direct connect failed: peer=" + target + ", ip=" + directAddress);
                     Log.w(TAG, "Connect: direct failed, falling back to Relay: " + t);
-                    NetworkFileLogger.log("P2P connect fail (direct): " + target
+                    NetworkFileLogger.log("IrohNode", "P2P connect fail (direct): " + target
                             + " via " + directAddress + ": " + t);
                 }
             } else if (cellular) {
-                timing("LTE: direct skipped, relay first: peer=" + target);
+                IrohLogUtils.timing("LTE: direct skipped, relay first: peer=" + target);
             }
 
             // 2) Relay — только если прямое подключение не удалось.
             // При симметричном NAT прямой IP недостижим, поэтому передаём в
             // connect() EndpointAddr только с relay и без прямых адресов.
             Log.i(TAG, "Connect: relay to " + target);
-            timing("relay connect start: peer=" + target);
+            IrohLogUtils.timing("relay connect start: peer=" + target);
             try {
                 getOrConnect(target, true, false, true, RELAY_CONNECT_TIMEOUT_MS);
                 Log.i(TAG, "connect: result = success (relay) to " + target);
-                NetworkFileLogger.log("P2P connect (relay): " + target);
-                timing("relay connect ok: peer=" + target);
+                NetworkFileLogger.log("IrohNode", "P2P connect (relay): " + target);
+                IrohLogUtils.timing("relay connect ok: peer=" + target);
                 if (callback != null) {
                     callback.onSuccess(target);
                 }
                 return;
             } catch (Throwable t) {
                 lastError = t;
-                timing("relay connect failed: peer=" + target);
+                IrohLogUtils.timing("relay connect failed: peer=" + target);
                 Log.w(TAG, "Connect: relay failed to " + target + ": " + t);
-                NetworkFileLogger.log("Relay fail: connect to " + target + ": " + t);
+                NetworkFileLogger.log("IrohNode", "Relay fail: connect to " + target + ": " + t);
             }
 
             Throwable t = lastError == null
@@ -5939,7 +5864,7 @@ public class IrohNode {
                 try {
                     sendDirect(peer, payload);
                     if (firstOutgoingMessageTimingLogged.compareAndSet(false, true)) {
-                        timing("first message sent: peer=" + peer
+                        IrohLogUtils.timing("first message sent: peer=" + peer
                                 + ", bytes=" + payload.length());
                     }
                 } catch (Throwable t) {
@@ -5974,7 +5899,7 @@ public class IrohNode {
             try {
                 sendDirect(peer, wirePayload);
                 logFirstOutgoingMessage(peer, payload);
-                timing("message sent: peer=" + peer + ", id=" + messageId);
+                IrohLogUtils.timing("message sent: peer=" + peer + ", id=" + messageId);
                 try {
                     callback.onSent(peer);
                 } catch (Throwable t) {
@@ -6033,7 +5958,7 @@ public class IrohNode {
         ioExec.submit(() -> {
             try {
                 sendDirect(peer, wirePayload);
-                timing("voice message sent: peer=" + peer
+                IrohLogUtils.timing("voice message sent: peer=" + peer
                         + ", id=" + messageId + ", bytes=" + audio.length());
                 if (callback != null) {
                     callback.onSent(peer);
@@ -6054,7 +5979,7 @@ public class IrohNode {
 
     private void logFirstOutgoingMessage(String peer, String payload) {
         if (firstOutgoingMessageTimingLogged.compareAndSet(false, true)) {
-            timing("first message sent: peer=" + peer
+            IrohLogUtils.timing("first message sent: peer=" + peer
                     + ", bytes=" + payload.length());
         }
     }
@@ -6063,9 +5988,9 @@ public class IrohNode {
             throws Exception {
         BiStream bi = IrohIo.openBi(conn);
         try {
-            Log.i(TAG, "Chat: connected to " + peer + " via " + describeAlpn(conn.alpn())
-                    + " (" + describeConnectionRoute(conn) + ")");
-            Log.i(TAG, path + " send: to=" + peer + ", text=" + logSnippet(text)
+            Log.i(TAG, "Chat: connected to " + peer + " via " + IrohLogUtils.describeAlpn(conn.alpn())
+                    + " (" + IrohLogUtils.describeConnectionRoute(conn) + ")");
+            Log.i(TAG, path + " send: to=" + peer + ", text=" + IrohLogUtils.logSnippet(text)
                     + ", time=" + System.currentTimeMillis());
             IrohIo.sendText(bi.send(), text);
         } finally {
@@ -6166,9 +6091,9 @@ public class IrohNode {
                 addr = buildRelayOnlyAddr(peerId);
                 if (addr != null) {
                     Log.i(TAG, "Relay Fallback: connecting via relay only");
-                    NetworkFileLogger.log("Relay Fallback: connecting via relay only");
+                    NetworkFileLogger.log("IrohNode", "Relay Fallback: connecting via relay only");
                     Log.i(TAG, "Dial: relay-only address for " + peerEndpointId
-                            + " (" + describeAddr(addr) + ")");
+                            + " (" + IrohLogUtils.describeAddr(addr) + ")");
                 }
             }
             if (addr == null && preferDirect) {
@@ -6176,7 +6101,7 @@ public class IrohNode {
                 addr = buildDirectFallback(peerId);
                 if (addr != null) {
                     Log.i(TAG, "Dial: direct-first known IP for " + peerEndpointId
-                            + " (" + describeAddr(addr) + ")");
+                            + " (" + IrohLogUtils.describeAddr(addr) + ")");
                 }
             }
             if (addr == null) {
@@ -6221,7 +6146,7 @@ public class IrohNode {
                 }
             }
             byte[] alpn = alpnBytes();
-            Log.i("IrohDebug", "Dial: local ALPN = " + describeAlpn(alpn)
+            Log.i("IrohDebug", "Dial: local ALPN = " + IrohLogUtils.describeAlpn(alpn)
                     + ", remote = " + peerEndpointId + ", relay = " + isRelayPeer(peerEndpointId)
                     + ", relayMode = enabled");
             int attempts = relayFallback && !preferDirect ? RELAY_DIAL_ATTEMPTS : 1;
@@ -6240,7 +6165,7 @@ public class IrohNode {
                     }
                 }
                 Log.i(TAG, "Dial: trying to connect to " + peerEndpointId
-                        + " (" + describeAddr(target) + "), attempt=" + attempt
+                        + " (" + IrohLogUtils.describeAddr(target) + "), attempt=" + attempt
                         + "/" + attempts);
                 try {
                     connObj = IrohIo.connectWithTimeout(ep, target, alpn,
@@ -6252,7 +6177,7 @@ public class IrohNode {
                             && ((IrohException) t).isKind(IrohErrorKind.ALPN);
                     if (alpnError) {
                         Log.e("IrohDebug", "Dial failed: ALPN mismatch with " + peerEndpointId
-                                + ", offered=" + describeAlpn(alpn), t);
+                                + ", offered=" + IrohLogUtils.describeAlpn(alpn), t);
                         recordDialFailure(peerEndpointId);
                         if (t instanceof Exception) {
                             throw (Exception) t;
@@ -6287,7 +6212,7 @@ public class IrohNode {
                 throw error;
             }
             Connection conn = (Connection) connObj;
-            String route = describeConnectionRoute(conn);
+            String route = IrohLogUtils.describeConnectionRoute(conn);
             connections.put(peerEndpointId, conn);
             clearDialFailures(peerEndpointId);
             notePongReceived(peerEndpointId);
@@ -6304,13 +6229,13 @@ public class IrohNode {
             notifyPeerConnected(peerEndpointId);
             String dev = deviceId;
             if (dev != null && !dev.isEmpty()) {
-                Log.i(TAG, "Iroh: connected to " + peerEndpointId + ", ALPN = " + describeAlpn(conn.alpn())
+                Log.i(TAG, "Iroh: connected to " + peerEndpointId + ", ALPN = " + IrohLogUtils.describeAlpn(conn.alpn())
                         + ", route=" + route + " (device_id=" + dev + ")");
             } else {
-                Log.i(TAG, "Iroh: connected to " + peerEndpointId + ", ALPN = " + describeAlpn(conn.alpn())
+                Log.i(TAG, "Iroh: connected to " + peerEndpointId + ", ALPN = " + IrohLogUtils.describeAlpn(conn.alpn())
                         + ", route=" + route);
             }
-            NetworkFileLogger.log("P2P connect (iroh): " + peerEndpointId);
+            NetworkFileLogger.log("IrohNode", "P2P connect (iroh): " + peerEndpointId);
             try {
                 Log.i(TAG, "Stability: connected to " + peerEndpointId);
             } catch (Exception ignored) {
@@ -6329,13 +6254,6 @@ public class IrohNode {
             this.json = json;
             this.expiresAt = expiresAt;
         }
-    }
-
-    private void timing(String message) {
-        TimingLogger.log(message);
-        long started = irohStartRequestedAtMs;
-        long elapsed = started > 0 ? System.currentTimeMillis() - started : 0L;
-        Log.d(TIMING_TAG, message + " (+" + elapsed + "ms)");
     }
 
     private void log(String msg) {

@@ -33,11 +33,20 @@ public final class NetworkFileLogger {
     }
 
     public static void log(String event) {
-        String text = event == null ? "" : event.trim();
+        log(TAG, event);
+    }
+
+    /**
+     * Дублирует сообщение в Logcat с указанным тегом и дописывает его в
+     * ротируемый файл {@code logs/trigger_net.log}.
+     */
+    public static void log(String tag, String message) {
+        String logTag = tag == null || tag.trim().isEmpty() ? TAG : tag.trim();
+        String text = message == null ? "" : message.trim();
         if (text.isEmpty()) {
             return;
         }
-        Log.i(TAG, text);
+        Log.i(logTag, text);
         Context context = appContext;
         if (context == null) {
             return;
@@ -60,7 +69,7 @@ public final class NetworkFileLogger {
                     out.flush();
                 }
             } catch (Throwable t) {
-                Log.w(TAG, "Failed to write network log", t);
+                Log.w(logTag, "Failed to write network log", t);
             }
         }
     }
