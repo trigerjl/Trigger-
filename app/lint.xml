@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Android falls back to the default (English) resources for missing keys. -->
+    <issue id="MissingTranslation" severity="warning" />
+    <issue id="NewApi">
+        <!-- Generated UniFFI bindings guard java.lang.ref.Cleaner with Class.forName. -->
+        <ignore path="src/main/java/computer/iroh/iroh_ffi.kt" />
+    </issue>
+</lint>

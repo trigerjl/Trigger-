@@ -1,0 +1,30 @@
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+.DS_Store
+/captures
+.externalNativeBuild/
+.cxx/
+
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.hprof
+*.keystore
+*.jks
+local-signing.properties
+node_modules/
+.kotlin/
+artifacts/
+*.log
+Screenshot_*.jpg
+
+# Legacy JNA natives (актуальные поставляются из local-maven AAR).
+# jniLibs/ и local-maven/ намеренно НЕ игнорируются — они нужны для сборки.
+jni/
+classes.jar
+R.txt

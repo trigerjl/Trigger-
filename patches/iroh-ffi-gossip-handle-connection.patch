@@ -1,0 +1,44 @@
+diff --git a/src/endpoint.rs b/src/endpoint.rs
+index 1c9c694..ee39048 100644
+--- a/src/endpoint.rs
++++ b/src/endpoint.rs
+@@ -580,6 +580,10 @@ impl Connection {
+             tokio_handle: tokio::runtime::Handle::current(),
+         }
+     }
++
++    pub(crate) fn raw(&self) -> &endpoint::Connection {
++        &self.inner
++    }
+ }
+ 
+ #[uniffi::export]
+diff --git a/src/topic_discovery.rs b/src/topic_discovery.rs
+index 0f2c3ee..4558d16 100644
+--- a/src/topic_discovery.rs
++++ b/src/topic_discovery.rs
+@@ -6,7 +6,7 @@ use iroh_gossip::{Event as GossipEvent, Gossip, GossipReceiver, GossipSender};
+ use iroh_topic_tracker::{TopicDiscoveryConfig, TopicDiscoveryExt};
+ use tokio::sync::Mutex;
+ 
+-use crate::{Endpoint, IrohError};
++use crate::{Connection, Endpoint, IrohError};
+ 
+ #[derive(Debug, Clone, Default, uniffi::Record)]
+ pub struct TopicDiscoveryOptions {
+@@ -149,6 +149,15 @@ impl GossipNode {
+         Ok(Arc::new(Self { gossip, endpoint }))
+     }
+ 
++    #[uniffi::method(async_runtime = "tokio")]
++    pub async fn handle_connection(&self, connection: Arc<Connection>) -> Result<(), IrohError> {
++        self.gossip
++            .handle_connection(connection.raw().clone())
++            .await
++            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
++        Ok(())
++    }
++
+     #[uniffi::method(async_runtime = "tokio")]
+     pub async fn subscribe_with_discovery(
+         &self,
