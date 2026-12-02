@@ -92,7 +92,8 @@ public class KeyManager {
         }
     }
 
-    private static String createMnemonic() {
+    /** Генерирует новую BIP-39 сид-фразу (128 бит энтропии, 12 слов). */
+    public static String createMnemonic() {
         byte[] entropy = new byte[16];
         new SecureRandom().nextBytes(entropy);
         return MnemonicUtils.generateMnemonic(entropy);
@@ -193,7 +194,7 @@ public class KeyManager {
     }
 
     /** Выводит приватный ключ по пути m/44'/60'/0'/0/0 (Ethereum BIP-44). */
-    private static String derivePrivateKeyFromMnemonic(String input) {
+    public static String derivePrivateKeyFromMnemonic(String input) {
         String mnemonic = normalizeMnemonic(input);
         if (mnemonic == null) {
             throw new IllegalArgumentException("invalid_mnemonic");
@@ -212,6 +213,20 @@ public class KeyManager {
             return normalizePrivateKey(child.getPrivateKey().toString(16));
         } catch (Throwable t) {
             throw new IllegalArgumentException("invalid_mnemonic", t);
+        }
+    }
+
+    /** Выводит 0x-адрес из приватного ключа (hex, с префиксом 0x или без). */
+    public static String getAddressFromPrivateKey(String privateKey) {
+        String normalized = normalizePrivateKey(privateKey);
+        if (normalized == null) {
+            return "";
+        }
+        try {
+            ECKeyPair keyPair = ECKeyPair.create(new BigInteger(normalized, 16));
+            return "0x" + Keys.getAddress(keyPair);
+        } catch (Throwable t) {
+            return "";
         }
     }
 

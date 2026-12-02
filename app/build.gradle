@@ -157,6 +157,8 @@ dependencies {
         exclude group: 'org.bouncycastle', module: 'bcprov-jdk15on'
     }
     testImplementation 'junit:junit:4.13.2'
+    // JVM-реализация org.json для юнит-тестов: android.jar содержит только заглушки.
+    testImplementation 'org.json:json:20240303'
     androidTestImplementation 'androidx.test.ext:junit:1.1.2'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.3.0'
 }
