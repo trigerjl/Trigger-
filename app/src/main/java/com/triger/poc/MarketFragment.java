@@ -129,8 +129,8 @@ public class MarketFragment extends Fragment {
             return;
         }
         String local = localAddress();
-        List<P2PExchangeManager.Order> visible = new ArrayList<>();
-        for (P2PExchangeManager.Order order : exchangeManager.getOpenOrders()) {
+        List<Order> visible = new ArrayList<>();
+        for (Order order : exchangeManager.getOpenOrders()) {
             if (order != null) {
                 visible.add(order);
             }
@@ -179,7 +179,7 @@ public class MarketFragment extends Fragment {
         return nickname;
     }
 
-    private void handleCancel(P2PExchangeManager.Order order) {
+    private void handleCancel(Order order) {
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.exchange_order_cancel)
                 .setMessage(R.string.exchange_order_cancel_confirm)
@@ -193,7 +193,7 @@ public class MarketFragment extends Fragment {
                 .show();
     }
 
-    private void handleBuy(P2PExchangeManager.Order sellOrder) {
+    private void handleBuy(Order sellOrder) {
         double amount = shownAmount(sellOrder);
         double unitPrice = sellOrder.unitPrice();
         double total = multiply(amount, unitPrice);
@@ -204,12 +204,12 @@ public class MarketFragment extends Fragment {
                 .setTitle(R.string.exchange_order_match_confirm_title)
                 .setMessage(message)
                 .setPositiveButton(R.string.exchange_order_match, (dialog, which) -> {
-                    P2PExchangeManager.Order buyOrder = new P2PExchangeManager.Order(
+                    Order buyOrder = new Order(
                             "", localAddress(), localNickname(),
-                            P2PExchangeManager.Order.TYPE_BUY,
+                            Order.TYPE_BUY,
                             amount, amount, total, sellOrder.getCurrency(),
                             sellOrder.getPaymentMethod(), "", "", 0L,
-                            P2PExchangeManager.Order.STATUS_OPEN);
+                            Order.STATUS_OPEN);
                     P2PExchangeManager.Result result =
                             exchangeManager.placeOrder(buyOrder);
                     toast(result.message);
@@ -222,7 +222,7 @@ public class MarketFragment extends Fragment {
                 .show();
     }
 
-    private void handleSell(P2PExchangeManager.Order buyOrder) {
+    private void handleSell(Order buyOrder) {
         View content = LayoutInflater.from(requireContext())
                 .inflate(R.layout.dialog_create_order, null, false);
         Spinner typeSpinner = content.findViewById(R.id.spinner_order_type);
@@ -259,12 +259,12 @@ public class MarketFragment extends Fragment {
                         return;
                     }
                     String method = methodCodeAt(methodSpinner.getSelectedItemPosition());
-                    P2PExchangeManager.Order sellOrder = new P2PExchangeManager.Order(
+                    Order sellOrder = new Order(
                             "", localAddress(), localNickname(),
-                            P2PExchangeManager.Order.TYPE_SELL,
+                            Order.TYPE_SELL,
                             amount, amount, total, buyOrder.getCurrency(),
                             method, details, "", 0L,
-                            P2PExchangeManager.Order.STATUS_OPEN);
+                            Order.STATUS_OPEN);
                     P2PExchangeManager.Result result =
                             exchangeManager.placeOrder(sellOrder);
                     toast(result.message);
@@ -277,7 +277,7 @@ public class MarketFragment extends Fragment {
         dialog.show();
     }
 
-    private void showOrderDetails(P2PExchangeManager.Order order) {
+    private void showOrderDetails(Order order) {
         if (!isAdded()) {
             return;
         }
@@ -296,7 +296,7 @@ public class MarketFragment extends Fragment {
 
     private void bindMethodSpinner(Spinner methodSpinner, EditText detailsInput) {
         List<String> methods = new ArrayList<>();
-        for (String code : P2PExchangeManager.Order.SUPPORTED_PAYMENT_METHODS) {
+        for (String code : Order.SUPPORTED_PAYMENT_METHODS) {
             methods.add(paymentMethodName(requireContext(), code));
         }
         ArrayAdapter<String> spinnerAdapter = new ArrayAdapter<>(requireContext(),
@@ -314,22 +314,22 @@ public class MarketFragment extends Fragment {
             public void onNothingSelected(AdapterView<?> parent) {
             }
         });
-        updateDetailsHint(detailsInput, P2PExchangeManager.Order.PAYMENT_CARD);
+        updateDetailsHint(detailsInput, Order.PAYMENT_CARD);
     }
 
     private void updateDetailsHint(EditText detailsInput, String method) {
         String value = method == null ? "" : method.trim().toUpperCase(Locale.US);
         int hintRes;
         switch (value) {
-            case P2PExchangeManager.Order.PAYMENT_CARD:
+            case Order.PAYMENT_CARD:
                 hintRes = R.string.order_payment_details_card;
                 break;
-            case P2PExchangeManager.Order.PAYMENT_SBP:
-            case P2PExchangeManager.Order.PAYMENT_PHONE:
+            case Order.PAYMENT_SBP:
+            case Order.PAYMENT_PHONE:
                 hintRes = R.string.order_payment_details_phone;
                 break;
-            case P2PExchangeManager.Order.PAYMENT_PAYPAL:
-            case P2PExchangeManager.Order.PAYMENT_WISE:
+            case Order.PAYMENT_PAYPAL:
+            case Order.PAYMENT_WISE:
                 hintRes = R.string.order_payment_details_email;
                 break;
             default:
@@ -415,7 +415,7 @@ public class MarketFragment extends Fragment {
         return clean.substring(0, 6) + "…" + clean.substring(clean.length() - 4);
     }
 
-    private static double shownAmount(P2PExchangeManager.Order order) {
+    private static double shownAmount(Order order) {
         return order.getRemainingTRG() > 0.00000001
                 ? order.getRemainingTRG() : order.getAmountTRG();
     }
@@ -425,25 +425,25 @@ public class MarketFragment extends Fragment {
     }
 
     private static String methodCodeAt(int position) {
-        List<String> codes = P2PExchangeManager.Order.SUPPORTED_PAYMENT_METHODS;
+        List<String> codes = Order.SUPPORTED_PAYMENT_METHODS;
         return position >= 0 && position < codes.size()
-                ? codes.get(position) : P2PExchangeManager.Order.PAYMENT_OTHER;
+                ? codes.get(position) : Order.PAYMENT_OTHER;
     }
 
     private static String paymentMethodName(Context context, String method) {
         String value = method == null ? "" : method.trim();
         switch (value.toUpperCase(Locale.US)) {
-            case P2PExchangeManager.Order.PAYMENT_CARD:
+            case Order.PAYMENT_CARD:
                 return context.getString(R.string.payment_card);
-            case P2PExchangeManager.Order.PAYMENT_SBP:
+            case Order.PAYMENT_SBP:
                 return context.getString(R.string.payment_sbp);
-            case P2PExchangeManager.Order.PAYMENT_PHONE:
+            case Order.PAYMENT_PHONE:
                 return context.getString(R.string.payment_phone);
-            case P2PExchangeManager.Order.PAYMENT_PAYPAL:
+            case Order.PAYMENT_PAYPAL:
                 return context.getString(R.string.payment_paypal);
-            case P2PExchangeManager.Order.PAYMENT_WISE:
+            case Order.PAYMENT_WISE:
                 return context.getString(R.string.payment_wise);
-            case P2PExchangeManager.Order.PAYMENT_OTHER:
+            case Order.PAYMENT_OTHER:
                 return context.getString(R.string.payment_other);
             default:
                 return value;
@@ -480,10 +480,10 @@ public class MarketFragment extends Fragment {
 
     private class ListingAdapter extends RecyclerView.Adapter<ListingHolder> {
 
-        private final List<P2PExchangeManager.Order> orders = new ArrayList<>();
+        private final List<Order> orders = new ArrayList<>();
         private String local = "";
 
-        void submit(List<P2PExchangeManager.Order> values, String localAddress) {
+        void submit(List<Order> values, String localAddress) {
             orders.clear();
             if (values != null) {
                 orders.addAll(values);
@@ -546,7 +546,7 @@ public class MarketFragment extends Fragment {
             action = itemView.findViewById(R.id.btn_order_action);
         }
 
-        void bind(P2PExchangeManager.Order order, String localAddress) {
+        void bind(Order order, String localAddress) {
             Context context = itemView.getContext();
             boolean sell = order.isSell();
             boolean own = localAddress.equals(

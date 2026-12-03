@@ -117,9 +117,9 @@ public class ExchangeFragment extends Fragment {
             return;
         }
         String local = localAddress();
-        List<P2PExchangeManager.Order> all = exchangeManager.getOrders();
-        List<P2PExchangeManager.Order> visible = new ArrayList<>();
-        for (P2PExchangeManager.Order order : all) {
+        List<Order> all = exchangeManager.getOrders();
+        List<Order> visible = new ArrayList<>();
+        for (Order order : all) {
             if (order == null) {
                 continue;
             }
@@ -165,11 +165,11 @@ public class ExchangeFragment extends Fragment {
         }
     }
 
-    private void maybePromptPayment(List<P2PExchangeManager.Order> orders, String local) {
+    private void maybePromptPayment(List<Order> orders, String local) {
         if (!isAdded()) {
             return;
         }
-        for (P2PExchangeManager.Order order : orders) {
+        for (Order order : orders) {
             if (!order.isBuy() || !order.isMatched() || TextUtils.isEmpty(order.getDealId())) {
                 continue;
             }
@@ -185,11 +185,11 @@ public class ExchangeFragment extends Fragment {
         }
     }
 
-    private void showPaymentDialog(P2PExchangeManager.Order buyOrder) {
+    private void showPaymentDialog(Order buyOrder) {
         if (!isAdded() || exchangeManager == null) {
             return;
         }
-        P2PExchangeManager.Order sellOrder =
+        Order sellOrder =
                 exchangeManager.getOrderByDealId(buyOrder.getDealId(), true);
         String fiat = TextUtils.isEmpty(buyOrder.getDealPriceText())
                 ? formatFiat(buyOrder.getRemainingTRG() * buyOrder.unitPrice())
@@ -236,7 +236,7 @@ public class ExchangeFragment extends Fragment {
         OrderCreateDialog.show(this, initialSell, this::reload);
     }
 
-    private void handleOrderAction(P2PExchangeManager.Order order) {
+    private void handleOrderAction(Order order) {
         if (!isAdded() || exchangeManager == null || order == null) {
             return;
         }
@@ -283,7 +283,7 @@ public class ExchangeFragment extends Fragment {
         }
     }
 
-    private void showCancelDialog(P2PExchangeManager.Order order) {
+    private void showCancelDialog(Order order) {
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.exchange_order_cancel)
                 .setMessage(R.string.exchange_order_cancel_confirm)
@@ -296,7 +296,7 @@ public class ExchangeFragment extends Fragment {
                 .show();
     }
 
-    private void showConfirmReceiptDialog(P2PExchangeManager.Order order) {
+    private void showConfirmReceiptDialog(Order order) {
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.exchange_confirm_receipt)
                 .setMessage(R.string.exchange_confirm_receipt)
@@ -310,7 +310,7 @@ public class ExchangeFragment extends Fragment {
                 .show();
     }
 
-    private void showOpenDisputeDialog(P2PExchangeManager.Order order) {
+    private void showOpenDisputeDialog(Order order) {
         if (!isAdded() || disputeManager == null || order == null) {
             return;
         }
@@ -353,7 +353,7 @@ public class ExchangeFragment extends Fragment {
                 .show();
     }
 
-    private boolean disputeWindowElapsed(P2PExchangeManager.Order order) {
+    private boolean disputeWindowElapsed(Order order) {
         return System.currentTimeMillis() - order.getPaidAtOrTimestamp()
                 >= DisputeManager.DISPUTE_WINDOW_MS;
     }
@@ -390,7 +390,7 @@ public class ExchangeFragment extends Fragment {
         reload();
     }
 
-    private void showBuyFromSellerDialog(P2PExchangeManager.Order sellOrder) {
+    private void showBuyFromSellerDialog(Order sellOrder) {
         double amount = sellOrder.getRemainingTRG();
         double total = multiply(amount, sellOrder.unitPrice());
         String message = getString(R.string.exchange_order_match_confirm_message,
@@ -400,12 +400,12 @@ public class ExchangeFragment extends Fragment {
                 .setTitle(R.string.exchange_order_match_confirm_title)
                 .setMessage(message)
                 .setPositiveButton(R.string.exchange_order_match, (dialog, which) -> {
-                    P2PExchangeManager.Order buyOrder = new P2PExchangeManager.Order(
+                    Order buyOrder = new Order(
                             "", localAddress(), localNickname(),
-                            P2PExchangeManager.Order.TYPE_BUY,
+                            Order.TYPE_BUY,
                             amount, amount, sellOrder.unitPrice(), sellOrder.getCurrency(),
                             sellOrder.getPaymentMethod(), "", "", 0L,
-                            P2PExchangeManager.Order.STATUS_OPEN);
+                            Order.STATUS_OPEN);
                     P2PExchangeManager.Result result = exchangeManager.placeOrder(buyOrder);
                     toast(result.message);
                     if (result.success && result.order != null
@@ -418,7 +418,7 @@ public class ExchangeFragment extends Fragment {
                 .show();
     }
 
-    private void showSellToBuyerDialog(P2PExchangeManager.Order buyOrder) {
+    private void showSellToBuyerDialog(Order buyOrder) {
         View content = LayoutInflater.from(requireContext())
                 .inflate(R.layout.dialog_create_order, null, false);
         Spinner typeSpinner = content.findViewById(R.id.spinner_order_type);
@@ -456,12 +456,12 @@ public class ExchangeFragment extends Fragment {
                     double amount = buyOrder.getRemainingTRG();
                     String method = methodCodeAt(methodSpinner,
                             methodSpinner.getSelectedItemPosition());
-                    P2PExchangeManager.Order sellOrder = new P2PExchangeManager.Order(
+                    Order sellOrder = new Order(
                             "", localAddress(), localNickname(),
-                            P2PExchangeManager.Order.TYPE_SELL,
+                            Order.TYPE_SELL,
                             amount, amount, buyOrder.unitPrice(), buyOrder.getCurrency(),
                             method, details, "", 0L,
-                            P2PExchangeManager.Order.STATUS_OPEN);
+                            Order.STATUS_OPEN);
                     P2PExchangeManager.Result result = exchangeManager.placeOrder(sellOrder);
                     toast(result.message);
                     if (result.success) {
@@ -472,7 +472,7 @@ public class ExchangeFragment extends Fragment {
         dialog.show();
     }
 
-    private void showOrderDetails(P2PExchangeManager.Order order) {
+    private void showOrderDetails(Order order) {
         if (!isAdded()) {
             return;
         }
@@ -561,17 +561,17 @@ public class ExchangeFragment extends Fragment {
     private static String paymentMethodName(Context context, String method) {
         String value = method == null ? "" : method.trim();
         switch (value.toUpperCase(Locale.US)) {
-            case P2PExchangeManager.Order.PAYMENT_CARD:
+            case Order.PAYMENT_CARD:
                 return context.getString(R.string.payment_card);
-            case P2PExchangeManager.Order.PAYMENT_SBP:
+            case Order.PAYMENT_SBP:
                 return context.getString(R.string.payment_sbp);
-            case P2PExchangeManager.Order.PAYMENT_PHONE:
+            case Order.PAYMENT_PHONE:
                 return context.getString(R.string.payment_phone);
-            case P2PExchangeManager.Order.PAYMENT_PAYPAL:
+            case Order.PAYMENT_PAYPAL:
                 return context.getString(R.string.payment_paypal);
-            case P2PExchangeManager.Order.PAYMENT_WISE:
+            case Order.PAYMENT_WISE:
                 return context.getString(R.string.payment_wise);
-            case P2PExchangeManager.Order.PAYMENT_OTHER:
+            case Order.PAYMENT_OTHER:
                 return context.getString(R.string.payment_other);
             default:
                 return value;
@@ -584,9 +584,9 @@ public class ExchangeFragment extends Fragment {
     }
 
     private static String methodCodeAt(Spinner spinner, int position) {
-        List<String> codes = P2PExchangeManager.Order.SUPPORTED_PAYMENT_METHODS;
+        List<String> codes = Order.SUPPORTED_PAYMENT_METHODS;
         return position >= 0 && position < codes.size()
-                ? codes.get(position) : P2PExchangeManager.Order.PAYMENT_OTHER;
+                ? codes.get(position) : Order.PAYMENT_OTHER;
     }
 
     private void updatePriceHint(EditText priceInput, String currency) {
@@ -599,17 +599,17 @@ public class ExchangeFragment extends Fragment {
         int hintRes;
         int inputType;
         switch (value) {
-            case P2PExchangeManager.Order.PAYMENT_CARD:
+            case Order.PAYMENT_CARD:
                 hintRes = R.string.order_payment_details_card;
                 inputType = EditorInfo.TYPE_CLASS_TEXT;
                 break;
-            case P2PExchangeManager.Order.PAYMENT_SBP:
-            case P2PExchangeManager.Order.PAYMENT_PHONE:
+            case Order.PAYMENT_SBP:
+            case Order.PAYMENT_PHONE:
                 hintRes = R.string.order_payment_details_phone;
                 inputType = EditorInfo.TYPE_CLASS_PHONE;
                 break;
-            case P2PExchangeManager.Order.PAYMENT_PAYPAL:
-            case P2PExchangeManager.Order.PAYMENT_WISE:
+            case Order.PAYMENT_PAYPAL:
+            case Order.PAYMENT_WISE:
                 hintRes = R.string.order_payment_details_email;
                 inputType = EditorInfo.TYPE_CLASS_TEXT
                         | EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
@@ -645,7 +645,7 @@ public class ExchangeFragment extends Fragment {
 
     private void bindMethodSpinner(Spinner methodSpinner, EditText detailsInput) {
         List<String> methods = new ArrayList<>();
-        for (String code : P2PExchangeManager.Order.SUPPORTED_PAYMENT_METHODS) {
+        for (String code : Order.SUPPORTED_PAYMENT_METHODS) {
             methods.add(paymentMethodName(requireContext(), code));
         }
         methodSpinner.setAdapter(spinnerAdapter(methods));
@@ -659,7 +659,7 @@ public class ExchangeFragment extends Fragment {
             public void onNothingSelected(AdapterView<?> parent) {
             }
         });
-        updateDetailsHint(detailsInput, P2PExchangeManager.Order.PAYMENT_CARD);
+        updateDetailsHint(detailsInput, Order.PAYMENT_CARD);
     }
 
     private static String formatAmount(double value) {
@@ -702,10 +702,10 @@ public class ExchangeFragment extends Fragment {
 
     private class OrderAdapter extends RecyclerView.Adapter<OrderHolder> {
 
-        private final List<P2PExchangeManager.Order> orders = new ArrayList<>();
+        private final List<Order> orders = new ArrayList<>();
         private String local = "";
 
-        void setOrders(List<P2PExchangeManager.Order> values, String localAddress) {
+        void setOrders(List<Order> values, String localAddress) {
             orders.clear();
             if (values != null) {
                 orders.addAll(values);
@@ -762,7 +762,7 @@ public class ExchangeFragment extends Fragment {
             action = itemView.findViewById(R.id.btn_order_action);
         }
 
-        void bind(P2PExchangeManager.Order order, String local) {
+        void bind(Order order, String local) {
             Context context = itemView.getContext();
             boolean isBuy = order.isBuy();
             type.setText(isBuy ? R.string.exchange_buy : R.string.exchange_sell);
@@ -819,7 +819,7 @@ public class ExchangeFragment extends Fragment {
             bindAction(action, order, creatorMatches, viewerIsSeller);
         }
 
-        private void bindDispute(Button button, P2PExchangeManager.Order order,
+        private void bindDispute(Button button, Order order,
                                  boolean viewerIsBuyer) {
             button.setVisibility(View.GONE);
             button.setOnClickListener(null);
@@ -843,7 +843,7 @@ public class ExchangeFragment extends Fragment {
             button.setOnClickListener(v -> showOpenDisputeDialog(order));
         }
 
-        private void bindAction(Button button, P2PExchangeManager.Order order,
+        private void bindAction(Button button, Order order,
                                 boolean creator, boolean viewerIsSeller) {
             button.setVisibility(View.VISIBLE);
             button.setEnabled(true);
@@ -878,7 +878,7 @@ public class ExchangeFragment extends Fragment {
             }
         }
 
-        private String statusText(Context context, P2PExchangeManager.Order order,
+        private String statusText(Context context, Order order,
                                   boolean viewerIsSeller) {
             if (order.isOpen()) {
                 return context.getString(R.string.exchange_order_open);
@@ -891,7 +891,7 @@ public class ExchangeFragment extends Fragment {
                         ? R.string.exchange_order_waiting_confirm
                         : R.string.exchange_order_paid_wait);
             }
-            if (order.isSettled() || P2PExchangeManager.Order.STATUS_FILLED.equals(order.getStatus())) {
+            if (order.isSettled() || Order.STATUS_FILLED.equals(order.getStatus())) {
                 return context.getString(R.string.exchange_order_completed);
             }
             if (order.isRefunded()) {
@@ -903,7 +903,7 @@ public class ExchangeFragment extends Fragment {
             return order.getStatus();
         }
 
-        private int statusColor(P2PExchangeManager.Order order) {
+        private int statusColor(Order order) {
             if (order.isOpen()) {
                 return R.color.success_green;
             }

@@ -76,17 +76,17 @@ public final class MarketMakerAPI {
         if (TextUtils.isEmpty(nickname) || nickname.startsWith("peer_")) {
             nickname = context.getString(R.string.exchange_market_maker);
         }
-        String method = P2PExchangeManager.Order.PAYMENT_OTHER;
+        String method = Order.PAYMENT_OTHER;
         String details = isBuy ? "" : context.getString(R.string.exchange_bot_order)
                 + " " + endpoint;
-        P2PExchangeManager.Order order = new P2PExchangeManager.Order(
+        Order order = new Order(
                 "", TransferManager.normalizeAddress(
                         KeyManager.getOrCreateAddress(context)), nickname,
-                isBuy ? P2PExchangeManager.Order.TYPE_BUY
-                        : P2PExchangeManager.Order.TYPE_SELL,
+                isBuy ? Order.TYPE_BUY
+                        : Order.TYPE_SELL,
                 amountTRG, amountTRG, priceFiat,
                 currency == null ? "" : currency, method, details,
-                "", 0L, P2PExchangeManager.Order.STATUS_OPEN);
+                "", 0L, Order.STATUS_OPEN);
         order.setMarketMaker(true);
         P2PExchangeManager.Result result =
                 new P2PExchangeManager(context).placeOrder(order);
@@ -122,7 +122,7 @@ public final class MarketMakerAPI {
         return result;
     }
 
-    public static List<P2PExchangeManager.Order> getOpenOrders() {
+    public static List<Order> getOpenOrders() {
         Context context = appContext;
         if (context == null) {
             return new ArrayList<>();

@@ -802,7 +802,7 @@ public class DisputeManager {
         Set<String> users = new LinkedHashSet<>();
         try {
             P2PExchangeManager exchange = new P2PExchangeManager(context);
-            for (P2PExchangeManager.Order order : exchange.getOrders()) {
+            for (Order order : exchange.getOrders()) {
                 users.add(order.getCreatorAddress());
                 users.add(order.getCounterpartyAddress());
             }

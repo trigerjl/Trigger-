@@ -268,11 +268,11 @@ public class PriceOracle {
     }
 
     private Double getOrderPrice(String currency) {
-        List<P2PExchangeManager.Order> orders = new P2PExchangeManager(context).getOpenOrders();
+        List<Order> orders = new P2PExchangeManager(context).getOpenOrders();
         Map<String, Double> rates = CurrencyConverter.getCachedRates(context);
         double bestBid = 0.0;
         double bestAsk = 0.0;
-        for (P2PExchangeManager.Order order : orders) {
+        for (Order order : orders) {
             Double price = convertPrice(order.unitPrice(), order.getCurrency(),
                     currency, rates);
             if (price == null || !isValid(price)) {

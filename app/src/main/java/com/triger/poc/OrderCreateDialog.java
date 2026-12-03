@@ -80,12 +80,12 @@ final class OrderCreateDialog {
                             .multiply(BigDecimal.valueOf(amount))
                             .setScale(8, java.math.RoundingMode.HALF_UP)
                             .doubleValue();
-                    P2PExchangeManager.Order order = new P2PExchangeManager.Order(
+                    Order order = new Order(
                             "", wallet, nickname,
-                            sell ? P2PExchangeManager.Order.TYPE_SELL
-                                    : P2PExchangeManager.Order.TYPE_BUY,
+                            sell ? Order.TYPE_SELL
+                                    : Order.TYPE_BUY,
                             amount, amount, totalPrice, currency, method, details, "", 0L,
-                            P2PExchangeManager.Order.STATUS_OPEN);
+                            Order.STATUS_OPEN);
                     P2PExchangeManager.Result result = exchangeManager.placeOrder(order);
                     if (!result.success) {
                         toast(context, result.message);
@@ -124,7 +124,7 @@ final class OrderCreateDialog {
     private static void bindMethodSpinner(Context context, Spinner methodSpinner,
                                            EditText detailsInput) {
         List<String> methods = new ArrayList<>();
-        for (String code : P2PExchangeManager.Order.SUPPORTED_PAYMENT_METHODS) {
+        for (String code : Order.SUPPORTED_PAYMENT_METHODS) {
             methods.add(paymentMethodName(context, code));
         }
         methodSpinner.setAdapter(spinnerAdapter(context, methods));
@@ -138,7 +138,7 @@ final class OrderCreateDialog {
             public void onNothingSelected(AdapterView<?> parent) {
             }
         });
-        updateDetailsHint(context, detailsInput, P2PExchangeManager.Order.PAYMENT_CARD);
+        updateDetailsHint(context, detailsInput, Order.PAYMENT_CARD);
     }
 
     private static void updatePriceHint(Context context, EditText priceInput, String currency) {
@@ -151,17 +151,17 @@ final class OrderCreateDialog {
         int hintRes;
         int inputType;
         switch (value) {
-            case P2PExchangeManager.Order.PAYMENT_CARD:
+            case Order.PAYMENT_CARD:
                 hintRes = R.string.order_payment_details_card;
                 inputType = EditorInfo.TYPE_CLASS_TEXT;
                 break;
-            case P2PExchangeManager.Order.PAYMENT_SBP:
-            case P2PExchangeManager.Order.PAYMENT_PHONE:
+            case Order.PAYMENT_SBP:
+            case Order.PAYMENT_PHONE:
                 hintRes = R.string.order_payment_details_phone;
                 inputType = EditorInfo.TYPE_CLASS_PHONE;
                 break;
-            case P2PExchangeManager.Order.PAYMENT_PAYPAL:
-            case P2PExchangeManager.Order.PAYMENT_WISE:
+            case Order.PAYMENT_PAYPAL:
+            case Order.PAYMENT_WISE:
                 hintRes = R.string.order_payment_details_email;
                 inputType = EditorInfo.TYPE_CLASS_TEXT
                         | EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
@@ -188,9 +188,9 @@ final class OrderCreateDialog {
     }
 
     private static String methodCodeAt(int position) {
-        List<String> codes = P2PExchangeManager.Order.SUPPORTED_PAYMENT_METHODS;
+        List<String> codes = Order.SUPPORTED_PAYMENT_METHODS;
         return position >= 0 && position < codes.size()
-                ? codes.get(position) : P2PExchangeManager.Order.PAYMENT_OTHER;
+                ? codes.get(position) : Order.PAYMENT_OTHER;
     }
 
     private static int currencyLabelRes(String currency) {
@@ -220,17 +220,17 @@ final class OrderCreateDialog {
     private static String paymentMethodName(Context context, String method) {
         String value = method == null ? "" : method.trim();
         switch (value.toUpperCase(Locale.US)) {
-            case P2PExchangeManager.Order.PAYMENT_CARD:
+            case Order.PAYMENT_CARD:
                 return context.getString(R.string.payment_card);
-            case P2PExchangeManager.Order.PAYMENT_SBP:
+            case Order.PAYMENT_SBP:
                 return context.getString(R.string.payment_sbp);
-            case P2PExchangeManager.Order.PAYMENT_PHONE:
+            case Order.PAYMENT_PHONE:
                 return context.getString(R.string.payment_phone);
-            case P2PExchangeManager.Order.PAYMENT_PAYPAL:
+            case Order.PAYMENT_PAYPAL:
                 return context.getString(R.string.payment_paypal);
-            case P2PExchangeManager.Order.PAYMENT_WISE:
+            case Order.PAYMENT_WISE:
                 return context.getString(R.string.payment_wise);
-            case P2PExchangeManager.Order.PAYMENT_OTHER:
+            case Order.PAYMENT_OTHER:
                 return context.getString(R.string.payment_other);
             default:
                 return value;

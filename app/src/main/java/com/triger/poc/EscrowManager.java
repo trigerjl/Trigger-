@@ -477,7 +477,7 @@ public final class EscrowManager {
         }
         long paidDeadline = 0L;
         try {
-            for (P2PExchangeManager.Order order :
+            for (Order order :
                     new P2PExchangeManager(context).getOrdersForDeal(deal.getId())) {
                 if (order.isPaid() && order.getPaidAt() > 0L) {
                     paidDeadline = Math.max(paidDeadline,

@@ -3602,7 +3602,7 @@ public class IrohNode {
                 response.put("message", result.message);
             } else if ("orders".equals(action)) {
                 JSONArray orders = new JSONArray();
-                for (P2PExchangeManager.Order order : MarketMakerAPI.getOpenOrders()) {
+                for (Order order : MarketMakerAPI.getOpenOrders()) {
                     orders.put(order.toJson());
                 }
                 response.put("success", true);
@@ -3772,7 +3772,7 @@ public class IrohNode {
         for (JSONObject request : manager.getPendingRequestPayloads()) {
             sendMessage(target, P2P_EXCHANGE_REQUEST_PREFIX + request.toString());
         }
-        for (P2PExchangeManager.Order order : manager.getOrders()) {
+        for (Order order : manager.getOrders()) {
             sendMessage(target, P2P_ORDER_PREFIX + order.toJson().toString());
         }
         DisputeManager disputeManager = new DisputeManager(ctx);
