@@ -25,7 +25,6 @@ import java.net.NetworkInterface;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -211,12 +210,6 @@ public class IrohNode {
         return !a.isEmpty() && a.equalsIgnoreCase(b);
     }
 
-    /**
-     * Служебный префикс peer exchange. Такие сообщения не попадают в чат.
-     * n0 DNS в iroh умеет находить адрес только по уже известному Endpoint ID,
-     * поэтому список известных пиров распространяется между подключёнными узлами.
-     */
-    private static final String PEX_PREFIX = "__triger_pex__";
     /** Запрос глобального поиска контакта по нику. */
     private static final String SEARCH_REQUEST_PREFIX = "__triger_search_req__";
     /** Ответ на запрос глобального поиска контакта по нику. */
@@ -279,27 +272,17 @@ public class IrohNode {
     /** Сколько помним id входящих сообщений, чтобы не показывать дубль из P2P и Relay. */
     private static final long INCOMING_DEDUP_TTL_MS = 5L * 60L * 1000L;
     private static final int INCOMING_DEDUP_MAX = 512;
-    /** Базовый PEX: объявление узла и запрос списка известных пиров. */
-    private static final String PEX_TYPE_ANNOUNCE = "PEX_ANNOUNCE";
-    private static final String PEX_TYPE_QUERY = "PEX_QUERY";
-    /** Максимальный возраст записи в кэше пиров. */
-    private static final long PEX_CACHE_TTL_MS = 60L * 60L * 1000L;
     private static final String DISCOVERY_PREFS = "triger_iroh_discovery";
-    private static final String KEY_KNOWN_PEERS = "known_peers";
     /** Endpoint ID -> применяемая рамка профиля из профиля пира. */
     private static final String KEY_PEER_FRAMES = "peer_frames";
     /** Кэш адресов пиров (relay + direct IP:port) для fallback без DNS. */
     private static final String KEY_KNOWN_ADDRS = "known_addrs";
-    /** Кэш распределённого PEX: Endpoint ID -> {username, timestamp}. */
-    private static final String KEY_PEX_CACHE = "pex_cache";
     private static final String KEY_PEX_BOOTSTRAP = "pex_bootstrap_peers";
     private static final long PEX_RELAY_RETRY_MS = 30_000L;
     private static final int MAX_USERNAME_LENGTH = 32;
     /** Постоянный ключ идентичности узла: один и тот же endpointId между запусками. */
     private static final String IDENTITY_PREFS = "triger_iroh";
     private static final String KEY_SECRET = "secret_key";
-    private static final int MAX_KNOWN_PEERS = 500;
-    private static final int MAX_PEX_PEERS = 64;
     private static final long DISCOVERY_INTERVAL_MS = 15000L;
 
     /** Таймаут Relay handshake при установке соединения с пиром. */
@@ -350,14 +333,13 @@ public class IrohNode {
     private final AtomicBoolean knownAddrsLoaded = new AtomicBoolean(false);
     /** Endpoint ID -> id купленной и применённой рамки профиля. */
     private final Map<String, String> peerFrames = new ConcurrentHashMap<>();
-    private final Map<String, PexEntry> pexCache = new ConcurrentHashMap<>();
+    private final PexManager pexManager = new PexManager();
     private final Map<Integer, CachedBlock> blockCache = new ConcurrentHashMap<>();
     private final Map<String, ChainRetryState> chainRetryStates = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> dialFailureCounts = new ConcurrentHashMap<>();
     private final Map<String, Long> lastPingAtMs = new ConcurrentHashMap<>();
     private final Map<String, Long> lastPongAtMs = new ConcurrentHashMap<>();
     private final Map<String, Integer> missedPongCounts = new ConcurrentHashMap<>();
-    private final Set<String> knownPeers = ConcurrentHashMap.newKeySet();
     private final Set<String> connectingPeers = ConcurrentHashMap.newKeySet();
     private final Set<String> dialingPeers = ConcurrentHashMap.newKeySet();
     /** Пиры, через которые приложение ходит как через relay-мост. */
@@ -779,12 +761,11 @@ public class IrohNode {
                 return;
             }
             ProfileManager.setLocalIdentity(endpointId, deviceId);
+            pexManager.init(appCtx, endpointId);
             n0OnlineRequested.set(false);
             ensureDefaultUsername(appCtx);
-            loadKnownPeers();
             loadPeerFrames();
             loadKnownAddrs();
-            loadPexCache();
             connections.clear();
             started.set(true);
             refreshSelfDirectAddresses(endpoint);
@@ -926,13 +907,9 @@ public class IrohNode {
         if (peer == null || peer.trim().isEmpty()) {
             return;
         }
-        try {
-            JSONObject body = new JSONObject();
-            body.put("type", PEX_TYPE_QUERY);
-            body.put("query", "");
-            sendMessage(peer.trim(), PEX_PREFIX + body);
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: failed to build PEX list query: " + t);
+        String payload = pexManager.buildPexQuery();
+        if (!payload.isEmpty()) {
+            sendMessage(peer.trim(), payload);
         }
     }
 
@@ -1054,8 +1031,8 @@ public class IrohNode {
             // собственные direct-адреса ещё не получены: это единственный
             // адрес для fallback, когда DNS/Pkarr заблокирован.
             rememberPeerAddress(peer, address);
-            if (addKnownPeer(peer)) {
-                persistKnownPeers();
+            if (pexManager.addKnownPeer(peer)) {
+                pexManager.persistKnownPeers();
             }
             connectToPeer(peer);
         });
@@ -1147,8 +1124,8 @@ public class IrohNode {
             String remote = conn.remoteId().toString();
             connections.put(remote, conn);
             NetworkFileLogger.log("IrohNode", "P2P connect (incoming): " + remote);
-            if (addKnownPeer(remote)) {
-                persistKnownPeers();
+            if (pexManager.addKnownPeer(remote)) {
+                pexManager.persistKnownPeers();
             }
             sendProfile(remote);
             sendInitialPex(remote);
@@ -1211,8 +1188,19 @@ public class IrohNode {
                                         profile.strongBox, profile.frame, profile.avatar);
                                 handleProfile(remote, profile);
                             }
-                        } else if (text.startsWith(PEX_PREFIX)) {
-                            handlePeerExchange(remote, text.substring(PEX_PREFIX.length()));
+                        } else if (text.startsWith(PexManager.PEX_PREFIX)) {
+                            PexManager.PexResult pex = pexManager.handlePexMessage(
+                                    appContext, remote,
+                                    text.substring(PexManager.PEX_PREFIX.length()),
+                                    response -> sendMessage(remote, response));
+                            for (String peer : pex.announcedPeers) {
+                                notifyPeerDiscovered(peer);
+                                rememberPexPeerAddressing(peer);
+                                sendPexListQuery(peer);
+                            }
+                            if (pex.changed) {
+                                connectKnownPeers();
+                            }
                         } else if (text.startsWith(SEARCH_REQUEST_PREFIX)) {
                             handleSearchRequest(remote,
                                     text.substring(SEARCH_REQUEST_PREFIX.length()));
@@ -1581,7 +1569,6 @@ public class IrohNode {
         if (!discoveryRunning.compareAndSet(false, true)) {
             return;
         }
-        loadKnownPeers();
         Thread t = new Thread(() -> {
             log("Iroh: discovery started (n0 DNS + peer exchange)");
             while (discoveryRunning.get()) {
@@ -1762,8 +1749,8 @@ public class IrohNode {
             if (peer.equals(endpointId) || !isValidEndpointId(peer)) return;
             Log.i(TAG, "TopicDiscovery: NeighborUp " + peer);
             Log.d("Radar", "Found peer via Iroh: " + peer);
-            if (addKnownPeer(peer)) {
-                persistKnownPeers();
+            if (pexManager.addKnownPeer(peer)) {
+                pexManager.persistKnownPeers();
             }
             rememberTopicPeerAddressing(peer);
             notifyPeerDiscovered(peer);
@@ -1995,10 +1982,10 @@ public class IrohNode {
     private void syncKnownFromConnections() {
         boolean changed = false;
         for (String peer : getConnectedPeers()) {
-            changed |= addKnownPeer(peer);
+            changed |= pexManager.addKnownPeer(peer);
         }
         if (changed) {
-            persistKnownPeers();
+            pexManager.persistKnownPeers();
         }
     }
 
@@ -2006,266 +1993,10 @@ public class IrohNode {
         if (peer == null || peer.isEmpty() || peer.equals(endpointId)) {
             return;
         }
-        try {
-            JSONObject entry = new JSONObject();
-            entry.put("endpointId", endpointId);
-            String username = getLocalUsername();
-            if (!username.isEmpty()) {
-                entry.put("username", username);
-            }
-            entry.put("timestamp", System.currentTimeMillis());
-
-            JSONObject body = new JSONObject();
-            body.put("type", PEX_TYPE_ANNOUNCE);
-            body.put("entry", entry);
-            sendMessage(peer, PEX_PREFIX + body);
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: failed to build PEX_ANNOUNCE: " + t);
+        String payload = pexManager.buildPexAnnounce(endpointId, getLocalUsername());
+        if (!payload.isEmpty()) {
+            sendMessage(peer, payload);
         }
-    }
-
-    private void handlePeerExchange(String from, String payload) {
-        String raw = payload == null ? "" : payload.trim();
-        try {
-            if (raw.startsWith("[")) {
-                // Совместимость со старым форматом: массив Endpoint ID без ников.
-                boolean changed = false;
-                JSONArray array = new JSONArray(raw);
-                for (int i = 0; i < array.length(); i++) {
-                    changed |= registerPeerExchangeEntry(array.optString(i, ""), "");
-                }
-                if (changed) {
-                    persistKnownPeers();
-                    connectKnownPeers();
-                }
-                return;
-            }
-
-            JSONObject body = new JSONObject(raw);
-            String type = body.optString("type", "");
-            if (type.isEmpty()) {
-                // Старый PEX-список известных пиров.
-                boolean changed = false;
-                JSONArray array = body.optJSONArray("peers");
-                if (array != null) {
-                    for (int i = 0; i < array.length(); i++) {
-                        JSONObject entry = array.optJSONObject(i);
-                        if (entry != null) {
-                            changed |= registerPeerExchangeEntry(
-                                    entry.optString("id", ""),
-                                    entry.optString("username", ""));
-                        } else {
-                            changed |= registerPeerExchangeEntry(array.optString(i, ""), "");
-                        }
-                    }
-                }
-                if (changed) {
-                    persistKnownPeers();
-                    connectKnownPeers();
-                }
-                return;
-            }
-
-            if (PEX_TYPE_ANNOUNCE.equals(type)) {
-                handlePexAnnounce(from, body);
-            } else if (PEX_TYPE_QUERY.equals(type)) {
-                handlePexQuery(from, body);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: invalid peer exchange payload: " + t);
-        }
-    }
-
-    private void handlePexAnnounce(String from, JSONObject body) {
-        JSONObject entry = body.optJSONObject("entry");
-        if (entry == null) {
-            return;
-        }
-        String peer = entry.optString("endpointId", "").trim();
-        if (!isValidEndpointId(peer) || peer.equals(endpointId)) {
-            peer = from == null ? "" : from.trim();
-        }
-        if (!isValidEndpointId(peer) || peer.equals(endpointId)) {
-            return;
-        }
-        String username = normalizeUsername(entry.optString("username", ""));
-        long timestamp = entry.optLong("timestamp", System.currentTimeMillis());
-        boolean changed = storePexEntry(peer, username, timestamp);
-        if (addKnownPeer(peer)) {
-            changed = true;
-        }
-        Log.i(TAG, "PEX_ANNOUNCE cached peer=" + peer + ", knownPeers=" + knownPeers.size());
-        if (changed) {
-            persistPexCache();
-            persistKnownPeers();
-            notifyPeerDiscovered(peer);
-            rememberPexPeerAddressing(peer);
-            sendPexListQuery(peer);
-            connectKnownPeers();
-        }
-    }
-
-    private void handlePexQuery(String from, JSONObject body) {
-        String query = normalizeSearchQuery(body.optString("query", ""));
-        Log.i(TAG, "PEX_QUERY from " + from + ", query=<redacted>");
-        sendPexKnownIds(from);
-    }
-
-    private void sendPexKnownIds(String from) {
-        String target = from == null ? "" : from.trim();
-        if (target.isEmpty() || target.equals(endpointId)) {
-            return;
-        }
-        try {
-            JSONArray ids = new JSONArray();
-            for (String peer : getKnownPeers()) {
-                ids.put(peer);
-            }
-            JSONObject body = new JSONObject();
-            body.put("peers", ids);
-            sendMessage(target, PEX_PREFIX + body);
-            Log.i(TAG, "PEX_QUERY reply to " + target + ": " + ids.length() + " known id(s): " + ids);
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: failed to send PEX known IDs: " + t);
-        }
-    }
-
-    /** Отправляет пиру текущий список известных узлов (или один найденный контакт). */
-    private void sendPexPeerList(String from, AddressBook.Contact only) {
-        String target = from == null ? "" : from.trim();
-        if (target.isEmpty() || target.equals(endpointId)) {
-            return;
-        }
-        try {
-            JSONArray array = new JSONArray();
-            if (only != null && !only.endpointId.equals(endpointId)
-                    && !only.endpointId.equals(target)) {
-                JSONObject entry = new JSONObject();
-                entry.put("id", only.endpointId);
-                if (!only.username.isEmpty()) {
-                    entry.put("username", only.username);
-                }
-                array.put(entry);
-            } else {
-                int count = 0;
-                for (String peer : getKnownPeers()) {
-                    if (peer.equals(endpointId) || peer.equals(target)) {
-                        continue;
-                    }
-                    JSONObject entry = new JSONObject();
-                    entry.put("id", peer);
-                    String username = getPeerUsername(peer);
-                    if (!username.isEmpty()) {
-                        entry.put("username", username);
-                    }
-                    array.put(entry);
-                    if (++count >= MAX_PEX_PEERS) {
-                        break;
-                    }
-                }
-            }
-            JSONObject body = new JSONObject();
-            body.put("peers", array);
-            sendMessage(target, PEX_PREFIX + body);
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: failed to send PEX peer list: " + t);
-        }
-    }
-
-    private AddressBook.Contact findPexContact(String query) {
-        String id = query == null ? "" : query.trim();
-        if (isValidEndpointId(id)) {
-            if (id.equals(endpointId)) {
-                String ownName = getLocalUsername();
-                return new AddressBook.Contact(
-                        ownName.isEmpty() ? id : ownName, id);
-            }
-            if (pexCache.containsKey(id) || getKnownPeers().contains(id)
-                    || getConnectedPeers().contains(id)) {
-                String knownName = getPeerUsername(id);
-                if (knownName.isEmpty()) {
-                    knownName = AddressBook.getUsername(appContext, id);
-                }
-                return new AddressBook.Contact(knownName, id);
-            }
-            return null;
-        }
-        AddressBook.Contact local = AddressBook.findByUsername(appContext, query);
-        if (local != null) {
-            return local;
-        }
-        for (Map.Entry<String, PexEntry> entry : pexCache.entrySet()) {
-            PexEntry value = entry.getValue();
-            if (value != null && !value.username.isEmpty()
-                    && value.username.equalsIgnoreCase(query)) {
-                return new AddressBook.Contact(value.username, entry.getKey());
-            }
-        }
-        for (String peer : getKnownPeers()) {
-            String username = getPeerUsername(peer);
-            if (!username.isEmpty() && username.equalsIgnoreCase(query)) {
-                return new AddressBook.Contact(username, peer);
-            }
-        }
-        String own = getLocalUsername();
-        if (!own.isEmpty() && own.equalsIgnoreCase(query)) {
-            return new AddressBook.Contact(own, endpointId);
-        }
-        return null;
-    }
-
-    private boolean storePexEntry(String rawId, String rawUsername, long timestamp) {
-        String peer = rawId == null ? "" : rawId.trim();
-        if (peer.isEmpty() || peer.equals(endpointId)) {
-            return false;
-        }
-        String username = normalizeUsername(rawUsername);
-        PexEntry previous = pexCache.get(peer);
-        if (previous != null && previous.timestamp > timestamp) {
-            return false;
-        }
-        boolean changed = previous == null
-                || previous.timestamp != timestamp
-                || !previous.username.equals(username);
-        if (changed) {
-            pexCache.put(peer, new PexEntry(username, timestamp));
-        }
-        if (!username.isEmpty()) {
-            String oldName = ProfileManager.getPeerUsername(peer);
-            ProfileManager.savePeerProfile(peer, username, "", "");
-            if (!username.equals(oldName)) {
-                changed = true;
-            }
-            AddressBook.saveContact(appContext, username, peer);
-        }
-        if (addKnownPeer(peer)) {
-            changed = true;
-        }
-        return changed;
-    }
-
-    /** Обрабатывает одну запись PEX: запоминает Endpoint ID и ник в адресной книге. */
-    private boolean registerPeerExchangeEntry(String rawId, String rawUsername) {
-        String peer = rawId == null ? "" : rawId.trim();
-        if (peer.isEmpty() || peer.equals(endpointId)) {
-            return false;
-        }
-        boolean changed = addKnownPeer(peer);
-        if (changed) {
-            NetworkFileLogger.log("IrohNode", "Peer found (PEX): " + peer);
-        }
-        String username = normalizeUsername(rawUsername);
-        if (!username.isEmpty()) {
-            String previous = ProfileManager.getPeerUsername(peer);
-            ProfileManager.savePeerProfile(peer, username, "", "");
-            if (!username.equals(previous)) {
-                changed = true;
-            }
-            // Ник, полученный по цепочке пиров, сразу становится глобально
-            // доступным для локального поиска.
-            AddressBook.saveContact(appContext, username, peer);
-        }
-        return changed;
     }
 
     /**
@@ -2296,20 +2027,15 @@ public class IrohNode {
             Log.i(TAG, "Iroh: global search skipped, no connected peers");
             return 0;
         }
-        try {
-            JSONObject request = new JSONObject();
-            request.put("type", PEX_TYPE_QUERY);
-            request.put("query", query);
-            String payload = PEX_PREFIX + request;
-            Log.i(TAG, "Iroh: PEX_QUERY -> " + peers.size() + " peers");
-            for (String peer : peers) {
-                sendMessage(peer, payload);
-            }
-            return peers.size();
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: failed to send PEX_QUERY: " + t);
+        String payload = pexManager.buildPexQuery(query);
+        if (payload.isEmpty()) {
             return 0;
         }
+        Log.i(TAG, "Iroh: PEX_QUERY -> " + peers.size() + " peers");
+        for (String peer : peers) {
+            sendMessage(peer, payload);
+        }
+        return peers.size();
     }
 
     /** Пир просит найти контакт по нику: ищем локально и отвечаем, если нашли. */
@@ -2367,8 +2093,8 @@ public class IrohNode {
                 AddressBook.saveContact(appContext, username, peerId);
                 ProfileManager.savePeerProfile(peerId, username, "", "");
             }
-            if (addKnownPeer(peerId)) {
-                persistKnownPeers();
+            if (pexManager.addKnownPeer(peerId)) {
+                pexManager.persistKnownPeers();
             }
             Log.i(TAG, "Iroh: global search found " + peerId);
             notifyPeerSearchResult(query.isEmpty() ? username : query, peerId, username);
@@ -2481,7 +2207,7 @@ public class IrohNode {
             if (peer.isEmpty() || peer.equals(endpointId)) {
                 continue;
             }
-            changed |= addKnownPeer(peer);
+            changed |= pexManager.addKnownPeer(peer);
             Connection existing = connections.get(peer);
             if (existing != null && isConnectionAlive(existing)) {
                 continue;
@@ -2500,7 +2226,7 @@ public class IrohNode {
             });
         }
         if (changed) {
-            persistKnownPeers();
+            pexManager.persistKnownPeers();
         }
     }
 
@@ -2508,10 +2234,10 @@ public class IrohNode {
         if (!started.get() || endpoint == null) {
             return;
         }
-        boolean cacheEmpty = knownPeers.isEmpty();
+        boolean cacheEmpty = pexManager.isKnownPeersEmpty();
         if (cacheEmpty && !BOOTSTRAP_PEER_ID.equals(endpointId)) {
-            if (addKnownPeer(BOOTSTRAP_PEER_ID)) {
-                persistKnownPeers();
+            if (pexManager.addKnownPeer(BOOTSTRAP_PEER_ID)) {
+                pexManager.persistKnownPeers();
             }
             Log.i(TAG, "PEX: empty cache, bootstrap peer added = " + BOOTSTRAP_PEER_ID);
         }
@@ -2549,13 +2275,10 @@ public class IrohNode {
 
     private Set<String> collectPexStartupPeers() {
         TreeSet<String> peers = new TreeSet<>();
-        for (String peer : knownPeers) {
+        for (String peer : pexManager.getKnownPeers()) {
             addPexPeerTarget(peers, peer);
         }
         for (String peer : knownAddrs.keySet()) {
-            addPexPeerTarget(peers, peer);
-        }
-        for (String peer : pexCache.keySet()) {
             addPexPeerTarget(peers, peer);
         }
         for (String peer : getConnectedPeers()) {
@@ -2810,58 +2533,6 @@ public class IrohNode {
         return false;
     }
 
-    private boolean addKnownPeer(String endpointIdValue) {
-        if (endpointIdValue == null) {
-            return false;
-        }
-        String peer = endpointIdValue.trim();
-        if (!isValidEndpointId(peer) || peer.equals(endpointId)
-                || knownPeers.size() >= MAX_KNOWN_PEERS) {
-            return false;
-        }
-        return knownPeers.add(peer);
-    }
-
-    private void loadKnownPeers() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            Set<String> saved = ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .getStringSet(KEY_KNOWN_PEERS, null);
-            if (saved != null) {
-                int skipped = 0;
-                for (String peer : saved) {
-                    if (!addKnownPeer(peer)) {
-                        skipped++;
-                    }
-                }
-                if (skipped > 0) {
-                    Log.i(TAG, "Iroh: dropped " + skipped + " invalid saved peer id(s)");
-                    persistKnownPeers();
-                }
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: load known peers failed: " + t);
-        }
-    }
-
-    private void persistKnownPeers() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .edit()
-                    .putStringSet(KEY_KNOWN_PEERS, new HashSet<>(knownPeers))
-                    .apply();
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: persist known peers failed: " + t);
-        }
-    }
-
     private void clearDialFailures(String peerEndpointId) {
         if (peerEndpointId != null) {
             dialFailureCounts.remove(peerEndpointId.trim());
@@ -2885,18 +2556,11 @@ public class IrohNode {
             return;
         }
         dialFailureCounts.remove(peer);
-        boolean pexRemoved = pexCache.remove(peer) != null;
-        boolean knownRemoved = knownPeers.remove(peer);
+        pexManager.removePeer(peer);
         reconnectPeers.remove(peer);
         lastPingAtMs.remove(peer);
         lastPongAtMs.remove(peer);
         missedPongCounts.remove(peer);
-        if (pexRemoved) {
-            persistPexCache();
-        }
-        if (pexRemoved || knownRemoved) {
-            persistKnownPeers();
-        }
         Log.w(TAG, "Dial: removed unreachable peer " + peer + " after "
                 + failures + " consecutive failures");
     }
@@ -3167,82 +2831,6 @@ public class IrohNode {
         }
     }
 
-    private void loadPexCache() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            String raw = ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .getString(KEY_PEX_CACHE, "");
-            if (raw == null || raw.isEmpty()) {
-                return;
-            }
-            JSONObject root = new JSONObject(raw);
-            long cutoff = System.currentTimeMillis() - PEX_CACHE_TTL_MS;
-            int expired = 0;
-            java.util.Iterator<String> keys = root.keys();
-            while (keys.hasNext()) {
-                String peer = keys.next();
-                JSONObject item = root.optJSONObject(peer);
-                if (peer == null || peer.trim().isEmpty() || item == null) {
-                    continue;
-                }
-                String id = peer.trim();
-                if (id.equals(endpointId)) {
-                    continue;
-                }
-                long timestamp = item.optLong("timestamp", 0L);
-                if (timestamp <= 0L || timestamp < cutoff) {
-                    expired++;
-                    continue;
-                }
-                String username = normalizeUsername(item.optString("username", ""));
-                pexCache.put(id, new PexEntry(username, timestamp));
-                if (!username.isEmpty() && ProfileManager.getPeerUsername(id).isEmpty()) {
-                    ProfileManager.savePeerProfile(id, username, "", "");
-                }
-                addKnownPeer(id);
-            }
-            if (expired > 0) {
-                persistPexCache();
-                Log.i(TAG, "PEX cache: removed " + expired
-                        + " expired peer(s) older than 1 hour");
-            }
-            Log.i(TAG, "PEX cache: loaded " + pexCache.size() + " peer(s) from prefs");
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: load PEX cache failed: " + t);
-        }
-    }
-
-    private void persistPexCache() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            JSONObject root = new JSONObject();
-            for (Map.Entry<String, PexEntry> entry : pexCache.entrySet()) {
-                PexEntry value = entry.getValue();
-                if (entry.getKey() == null || value == null) {
-                    continue;
-                }
-                JSONObject item = new JSONObject();
-                if (!value.username.isEmpty()) {
-                    item.put("username", value.username);
-                }
-                item.put("timestamp", value.timestamp);
-                root.put(entry.getKey(), item);
-            }
-            ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_PEX_CACHE, root.toString())
-                    .apply();
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: persist PEX cache failed: " + t);
-        }
-    }
-
     private static boolean isBlockJson(String text) {
         String trimmed = text.trim();
         if (!trimmed.startsWith("{") || !trimmed.contains("\"index\"")
@@ -3463,7 +3051,7 @@ public class IrohNode {
                 Log.i(TAG, "Heartbeat: reconnected to " + peer + " via relay");
             } catch (Throwable t) {
                 Log.w(TAG, "Heartbeat: relay reconnect failed for " + peer + ": " + t);
-                if (knownPeers.contains(peer) || pexCache.containsKey(peer)) {
+                if (pexManager.containsPeer(peer)) {
                     scheduleReconnect(peer);
                 }
             } finally {
@@ -4084,8 +3672,8 @@ public class IrohNode {
         if (addresses != null && !addresses.isEmpty()) {
             rememberPeerAddresses(peer, addresses);
         }
-        if (addKnownPeer(peer)) {
-            persistKnownPeers();
+        if (pexManager.addKnownPeer(peer)) {
+            pexManager.persistKnownPeers();
         }
         Log.i(TAG, "HELLO: learned peer endpoint id = " + peer
                 + ", addrs = " + (addresses == null ? "[]" : addresses));
@@ -4132,10 +3720,8 @@ public class IrohNode {
      */
     public List<String> getKnownPeers() {
         TreeSet<String> peers = new TreeSet<>();
-        for (String peer : knownPeers) {
-            if (isValidEndpointId(peer)) {
-                peers.add(peer);
-            }
+        for (String peer : pexManager.getKnownPeers()) {
+            peers.add(peer);
         }
         for (String peer : getConnectedPeers()) {
             if (isValidEndpointId(peer)) {
@@ -5333,16 +4919,6 @@ public class IrohNode {
         }
     }
 
-    private static final class PexEntry {
-        final String username;
-        final long timestamp;
-
-        PexEntry(String username, long timestamp) {
-            this.username = username == null ? "" : username;
-            this.timestamp = timestamp;
-        }
-    }
-
     /** Проверяет, является ли ошибка таймаутом (timed out / timeout / deadline). */
     private static boolean isTimeout(Throwable t) {
         Throwable current = t;
@@ -5931,8 +5507,8 @@ public class IrohNode {
             connections.put(peerEndpointId, conn);
             clearDialFailures(peerEndpointId);
             notePongReceived(peerEndpointId);
-            if (addKnownPeer(peerEndpointId)) {
-                persistKnownPeers();
+            if (pexManager.addKnownPeer(peerEndpointId)) {
+                pexManager.persistKnownPeers();
             }
             ioExec.submit(() -> readLoop(conn, peerEndpointId));
             sendProfile(peerEndpointId);
