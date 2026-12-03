@@ -7,10 +7,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
-import android.net.NetworkRequest;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -221,8 +217,6 @@ public class IrohNode {
      * поэтому список известных пиров распространяется между подключёнными узлами.
      */
     private static final String PEX_PREFIX = "__triger_pex__";
-    /** Служебный префикс профиля узла (device_id + endpointId), не попадает в чат. */
-    private static final String PROFILE_PREFIX = "__triger_profile__";
     /** Запрос глобального поиска контакта по нику. */
     private static final String SEARCH_REQUEST_PREFIX = "__triger_search_req__";
     /** Ответ на запрос глобального поиска контакта по нику. */
@@ -290,15 +284,8 @@ public class IrohNode {
     private static final String PEX_TYPE_QUERY = "PEX_QUERY";
     /** Максимальный возраст записи в кэше пиров. */
     private static final long PEX_CACHE_TTL_MS = 60L * 60L * 1000L;
-    private static final int PROFILE_VERSION = 1;
-    /** Ограничения на base64-аватар в профиле: 64x64 JPEG адаптивно укладывается в 4 КБ. */
-    private static final int MAX_PROFILE_AVATAR_BASE64 = 64 * 1024;
-    private static final int MAX_PROFILE_AVATAR_BYTES = 48 * 1024;
     private static final String DISCOVERY_PREFS = "triger_iroh_discovery";
     private static final String KEY_KNOWN_PEERS = "known_peers";
-    private static final String KEY_PEER_USERNAMES = "peer_usernames";
-    /** Endpoint ID -> адрес кошелька TRG из профиля пира. */
-    private static final String KEY_PEER_WALLETS = "peer_wallets";
     /** Endpoint ID -> применяемая рамка профиля из профиля пира. */
     private static final String KEY_PEER_FRAMES = "peer_frames";
     /** Кэш адресов пиров (relay + direct IP:port) для fallback без DNS. */
@@ -361,8 +348,6 @@ public class IrohNode {
     private final Map<String, Long> incomingMessageIds = new ConcurrentHashMap<>();
     private final Map<String, KnownAddr> knownAddrs = new ConcurrentHashMap<>();
     private final AtomicBoolean knownAddrsLoaded = new AtomicBoolean(false);
-    private final Map<String, String> peerUsernames = new ConcurrentHashMap<>();
-    private final Map<String, String> peerWalletAddresses = new ConcurrentHashMap<>();
     /** Endpoint ID -> id купленной и применённой рамки профиля. */
     private final Map<String, String> peerFrames = new ConcurrentHashMap<>();
     private final Map<String, PexEntry> pexCache = new ConcurrentHashMap<>();
@@ -420,7 +405,7 @@ public class IrohNode {
     private volatile NetworkChangeCallback nativeNetworkChangeCallback;
     private volatile WatchHandle homeRelayWatchHandle;
     private volatile WatchHandle nativeNetworkWatchHandle;
-    private volatile ConnectivityManager.NetworkCallback androidNetworkCallback;
+    private volatile NetworkMonitor networkMonitor;
     private volatile String lastNetworkType = "";
     private final AtomicLong lastNetworkRestartMs = new AtomicLong(0L);
     private static final long NETWORK_RESTART_DEBOUNCE_MS = 2000L;
@@ -626,10 +611,14 @@ public class IrohNode {
         final Context appCtx = ctx != null ? ctx.getApplicationContext() : null;
         if (appCtx != null) {
             appContext = appCtx;
+            lastNetworkType = NetworkType.current(appCtx);
             lastNotifiedNetworkType = NetworkType.current(appCtx);
             MarketMakerAPI.initialize(appCtx);
             NetworkFileLogger.init(appCtx);
+            ProfileManager.init(appCtx);
             registerDozeReceiver(appCtx);
+            networkMonitor = new NetworkMonitor();
+            networkMonitor.start(appCtx, newType -> handleNetworkChanged(newType));
             try {
                 deviceId = KeyManager.getOrCreateDeviceId(appCtx);
                 if (deviceId != null && !deviceId.isEmpty()) {
@@ -789,11 +778,10 @@ public class IrohNode {
                 failStart("reading endpoint id", t);
                 return;
             }
+            ProfileManager.setLocalIdentity(endpointId, deviceId);
             n0OnlineRequested.set(false);
             ensureDefaultUsername(appCtx);
             loadKnownPeers();
-            loadPeerUsernames();
-            loadPeerWallets();
             loadPeerFrames();
             loadKnownAddrs();
             loadPexCache();
@@ -804,7 +792,6 @@ public class IrohNode {
             startEndpointWatchers(endpoint);
             scheduleN0OnlineTimer(endpoint);
             scheduleIdleReconnectTimer();
-            registerAndroidNetworkCallback(appCtx);
             starting.set(false);
             Log.i(TAG, "Iroh: host started, endpointId = " + endpointId);
             Log.i(TAG, "Iroh: endpoint started, id = " + endpointId);
@@ -1215,8 +1202,15 @@ public class IrohNode {
                         } else if (text.startsWith(PONG_PREFIX)) {
                             notePongReceived(remote);
                             Log.d("Heartbeat", "Pong received from " + remote);
-                        } else if (text.startsWith(PROFILE_PREFIX)) {
-                            handleProfile(remote, text.substring(PROFILE_PREFIX.length()));
+                        } else if (text.startsWith(ProfileManager.PROFILE_PREFIX)) {
+                            ProfileManager.PeerProfile profile = ProfileManager.parseIncomingProfile(
+                                    text.substring(ProfileManager.PROFILE_PREFIX.length()));
+                            if (profile != null) {
+                                ProfileManager.savePeerProfile(remote, profile.username,
+                                        profile.walletAddress, profile.deviceId,
+                                        profile.strongBox, profile.frame, profile.avatar);
+                                handleProfile(remote, profile);
+                            }
                         } else if (text.startsWith(PEX_PREFIX)) {
                             handlePeerExchange(remote, text.substring(PEX_PREFIX.length()));
                         } else if (text.startsWith(SEARCH_REQUEST_PREFIX)) {
@@ -2042,7 +2036,6 @@ public class IrohNode {
                 }
                 if (changed) {
                     persistKnownPeers();
-                    persistPeerUsernames();
                     connectKnownPeers();
                 }
                 return;
@@ -2068,7 +2061,6 @@ public class IrohNode {
                 }
                 if (changed) {
                     persistKnownPeers();
-                    persistPeerUsernames();
                     connectKnownPeers();
                 }
                 return;
@@ -2105,7 +2097,6 @@ public class IrohNode {
         Log.i(TAG, "PEX_ANNOUNCE cached peer=" + peer + ", knownPeers=" + knownPeers.size());
         if (changed) {
             persistPexCache();
-            persistPeerUsernames();
             persistKnownPeers();
             notifyPeerDiscovered(peer);
             rememberPexPeerAddressing(peer);
@@ -2240,7 +2231,8 @@ public class IrohNode {
             pexCache.put(peer, new PexEntry(username, timestamp));
         }
         if (!username.isEmpty()) {
-            String oldName = peerUsernames.put(peer, username);
+            String oldName = ProfileManager.getPeerUsername(peer);
+            ProfileManager.savePeerProfile(peer, username, "", "");
             if (!username.equals(oldName)) {
                 changed = true;
             }
@@ -2264,7 +2256,8 @@ public class IrohNode {
         }
         String username = normalizeUsername(rawUsername);
         if (!username.isEmpty()) {
-            String previous = peerUsernames.put(peer, username);
+            String previous = ProfileManager.getPeerUsername(peer);
+            ProfileManager.savePeerProfile(peer, username, "", "");
             if (!username.equals(previous)) {
                 changed = true;
             }
@@ -2372,8 +2365,7 @@ public class IrohNode {
             }
             if (!username.isEmpty()) {
                 AddressBook.saveContact(appContext, username, peerId);
-                peerUsernames.put(peerId, username);
-                persistPeerUsernames();
+                ProfileManager.savePeerProfile(peerId, username, "", "");
             }
             if (addKnownPeer(peerId)) {
                 persistKnownPeers();
@@ -2395,55 +2387,12 @@ public class IrohNode {
         }
     }
 
-    /** Формирует служебное hello-сообщение профиля узла с device_id. */
-    private String buildProfilePayload() {
-        try {
-            JSONObject obj = new JSONObject();
-            obj.put("type", "HELLO");
-            obj.put("v", PROFILE_VERSION);
-            if (endpointId != null && !endpointId.isEmpty()) {
-                obj.put("endpointId", endpointId);
-            }
-            if (deviceId != null && !deviceId.isEmpty()) {
-                obj.put("deviceId", deviceId);
-            }
-            obj.put("strongBox", DeviceIdentity.isStrongBoxBacked(appContext));
-            String username = getLocalUsername();
-            if (!username.isEmpty()) {
-                obj.put("username", username);
-            }
-            try {
-                String wallet = KeyManager.getOrCreateAddress(appContext);
-                if (wallet != null && !wallet.isEmpty()) {
-                    obj.put("walletAddress", wallet);
-                }
-            } catch (Throwable ignored) {
-            }
-            try {
-                String frame = CosmeticManager.getEquippedFrame(appContext);
-                if (!frame.isEmpty()) {
-                    obj.put("frame", frame);
-                }
-            } catch (Throwable ignored) {
-            }
-            try {
-                obj.put("avatar", AvatarStore.encodeForProfile(appContext));
-            } catch (Throwable t) {
-                Log.w(TAG, "Iroh: failed to encode profile avatar: " + t);
-            }
-            return PROFILE_PREFIX + obj;
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: failed to build profile payload: " + t);
-            return null;
-        }
-    }
-
     /** Отправляет пиру свой профиль (device_id) служебным сообщением. */
     private void sendProfile(String peer) {
         if (peer == null || peer.isEmpty()) {
             return;
         }
-        String payload = buildProfilePayload();
+        String payload = ProfileManager.buildLocalProfilePayload(appContext);
         if (payload != null) {
             sendMessage(peer, payload);
         }
@@ -2454,35 +2403,23 @@ public class IrohNode {
      * Обрабатывает профиль пира. Одинаковый device_id у разных Endpoint ID
      * (или совпадение с нашим) помечается как подозрительный, но не блокируется.
      */
-    private void handleProfile(String remote, String payload) {
+    private void handleProfile(String remote, ProfileManager.PeerProfile profile) {
         try {
-            JSONObject obj = new JSONObject(payload);
-            String claimedEndpoint = obj.optString("endpointId", "").trim();
+            String claimedEndpoint = profile.endpointId;
             if (!claimedEndpoint.isEmpty() && !claimedEndpoint.equals(remote)) {
                 DeviceIdentity.markSuspicious(remote);
                 log("Iroh: SUSPICIOUS profile from " + remote
                         + " claims endpointId " + claimedEndpoint + " (not blocked)");
             }
 
-            String peerUsername = normalizeUsername(obj.optString("username", ""));
+            String peerUsername = profile.username;
             if (!peerUsername.isEmpty()) {
-                String previous = peerUsernames.put(remote, peerUsername);
-                if (!peerUsername.equals(previous)) {
-                    persistPeerUsernames();
-                }
                 AddressBook.saveContact(appContext, peerUsername, remote);
                 log("Iroh: profile from " + remote);
             }
 
-            String peerWallet = normalizeWalletAddress(obj.optString("walletAddress", ""));
-            if (!peerWallet.isEmpty()) {
-                String previousWallet = peerWalletAddresses.put(remote, peerWallet);
-                if (!peerWallet.equals(previousWallet)) {
-                    persistPeerWallets();
-                }
-            }
-
-            String peerFrame = normalizeFrameId(obj.optString("frame", ""));
+            String peerWallet = profile.walletAddress;
+            String peerFrame = profile.frame;
             String previousFrame = peerFrame.isEmpty()
                     ? peerFrames.remove(remote)
                     : peerFrames.put(remote, peerFrame);
@@ -2490,7 +2427,7 @@ public class IrohNode {
                 persistPeerFrames();
             }
 
-            String peerAvatar = normalizeAvatarBase64(obj.optString("avatar", ""));
+            String peerAvatar = profile.avatar;
             try {
                 if (appContext != null) {
                     ChatDatabase.getInstance(appContext).savePeerProfile(
@@ -2501,8 +2438,8 @@ public class IrohNode {
             }
             notifyProfileUpdated(remote);
 
-            String peerDeviceId = obj.optString("deviceId", "").trim();
-            boolean peerStrongBox = obj.optBoolean("strongBox", false);
+            String peerDeviceId = profile.deviceId;
+            boolean peerStrongBox = profile.strongBox;
             DeviceIdentity.registerPeerStrongBox(remote, peerDeviceId, peerStrongBox);
             if (peerDeviceId.isEmpty()) {
                 return;
@@ -2523,7 +2460,7 @@ public class IrohNode {
                 log("Iroh: profile from " + remote + " device_id=" + shortId);
             }
         } catch (Throwable t) {
-            Log.w(TAG, "Iroh: invalid profile payload: " + t);
+            Log.w(TAG, "Iroh: failed to handle profile: " + t);
         }
     }
 
@@ -3088,21 +3025,7 @@ public class IrohNode {
 
     /** Ник, полученный от пира (пусто, если профиль ещё не приходил). */
     public String getPeerUsername(String peerEndpointId) {
-        if (peerEndpointId == null) {
-            return "";
-        }
-        String peer = peerEndpointId.trim();
-        if (peer.isEmpty()) {
-            return "";
-        }
-        String username = peerUsernames.get(peer);
-        if (username == null || username.isEmpty()) {
-            username = AddressBook.getUsername(appContext, peer);
-            if (!username.isEmpty()) {
-                peerUsernames.put(peer, username);
-            }
-        }
-        return username == null ? "" : username;
+        return ProfileManager.getPeerUsername(peerEndpointId);
     }
 
     /** Имя для UI: ник пира, если известен, иначе сгенерированное из Endpoint ID. */
@@ -3200,120 +3123,6 @@ public class IrohNode {
         return value.matches("[a-z0-9_]{1,32}") ? value : "";
     }
 
-    private static String normalizeAvatarBase64(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String value = raw.trim();
-        if (value.isEmpty() || value.length() > MAX_PROFILE_AVATAR_BASE64) {
-            return "";
-        }
-        try {
-            byte[] bytes = Base64.decode(value, Base64.NO_WRAP);
-            if (bytes.length == 0 || bytes.length > MAX_PROFILE_AVATAR_BYTES) {
-                return "";
-            }
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0
-                    || bounds.outWidth > 512 || bounds.outHeight > 512) {
-                return "";
-            }
-            return Base64.encodeToString(bytes, Base64.NO_WRAP);
-        } catch (Throwable t) {
-            return "";
-        }
-    }
-
-    private void loadPeerUsernames() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            String raw = ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .getString(KEY_PEER_USERNAMES, "");
-            if (raw == null || raw.isEmpty()) {
-                return;
-            }
-            JSONObject obj = new JSONObject(raw);
-            java.util.Iterator<String> keys = obj.keys();
-            while (keys.hasNext()) {
-                String peer = keys.next();
-                String username = normalizeUsername(obj.optString(peer, ""));
-                if (!peer.isEmpty() && !username.isEmpty()) {
-                    peerUsernames.put(peer, username);
-                }
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: load peer usernames failed: " + t);
-        }
-    }
-
-    private void persistPeerUsernames() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            JSONObject obj = new JSONObject();
-            for (Map.Entry<String, String> entry : peerUsernames.entrySet()) {
-                obj.put(entry.getKey(), entry.getValue());
-            }
-            ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_PEER_USERNAMES, obj.toString())
-                    .apply();
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: persist peer usernames failed: " + t);
-        }
-    }
-
-    private void loadPeerWallets() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            String raw = ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .getString(KEY_PEER_WALLETS, "");
-            if (raw == null || raw.isEmpty()) {
-                return;
-            }
-            JSONObject obj = new JSONObject(raw);
-            java.util.Iterator<String> keys = obj.keys();
-            while (keys.hasNext()) {
-                String peer = keys.next();
-                String wallet = normalizeWalletAddress(obj.optString(peer, ""));
-                if (!peer.isEmpty() && !wallet.isEmpty()) {
-                    peerWalletAddresses.put(peer, wallet);
-                }
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: load peer wallets failed: " + t);
-        }
-    }
-
-    private void persistPeerWallets() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            JSONObject obj = new JSONObject();
-            for (Map.Entry<String, String> entry : peerWalletAddresses.entrySet()) {
-                obj.put(entry.getKey(), entry.getValue());
-            }
-            ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_PEER_WALLETS, obj.toString())
-                    .apply();
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: persist peer wallets failed: " + t);
-        }
-    }
-
     private void loadPeerFrames() {
         Context ctx = appContext;
         if (ctx == null) {
@@ -3390,8 +3199,8 @@ public class IrohNode {
                 }
                 String username = normalizeUsername(item.optString("username", ""));
                 pexCache.put(id, new PexEntry(username, timestamp));
-                if (!username.isEmpty()) {
-                    peerUsernames.putIfAbsent(id, username);
+                if (!username.isEmpty() && ProfileManager.getPeerUsername(id).isEmpty()) {
+                    ProfileManager.savePeerProfile(id, username, "", "");
                 }
                 addKnownPeer(id);
             }
@@ -4148,7 +3957,11 @@ public class IrohNode {
         unregisterDozeReceiver();
         stopMdnsDiscovery();
         stopEndpointWatchers();
-        unregisterAndroidNetworkCallback();
+        NetworkMonitor monitor = networkMonitor;
+        networkMonitor = null;
+        if (monitor != null) {
+            monitor.stop();
+        }
         Thread discovery = discoveryThread;
         discoveryThread = null;
         if (discovery != null) {
@@ -4807,7 +4620,7 @@ public class IrohNode {
             }
             String signer = normalizeWalletAddress(
                     update.optString(MessageAuth.FIELD_SIGNER, ""));
-            String peerWallet = normalizeWalletAddress(peerWalletAddresses.get(from));
+            String peerWallet = ProfileManager.getPeerWalletAddress(from);
             if (signer.isEmpty() || peerWallet.isEmpty() || !signer.equals(peerWallet)
                     || !MessageAuth.verify(update, PRICE_UPDATE_SIGN_FIELDS, signer)) {
                 Log.w(TAG, "Price: rejected unsigned/untrusted update from " + from);
@@ -4852,26 +4665,12 @@ public class IrohNode {
 
     /** Адрес кошелька TRG, полученный из профиля пира (пустая строка, если неизвестен). */
     public String getPeerWalletAddress(String peerEndpointId) {
-        String peer = peerEndpointId == null ? "" : peerEndpointId.trim();
-        if (peer.isEmpty()) {
-            return "";
-        }
-        String wallet = peerWalletAddresses.get(peer);
-        return wallet == null ? "" : wallet;
+        return ProfileManager.getPeerWalletAddress(peerEndpointId);
     }
 
     /** Endpoint ID пира, который в профиле указал этот адрес кошелька. */
     public String findEndpointByWalletAddress(String walletAddress) {
-        String target = normalizeWalletAddress(walletAddress);
-        if (target.isEmpty()) {
-            return "";
-        }
-        for (Map.Entry<String, String> entry : peerWalletAddresses.entrySet()) {
-            if (target.equals(entry.getValue())) {
-                return entry.getKey();
-            }
-        }
-        return "";
+        return ProfileManager.findEndpointByWalletAddress(walletAddress);
     }
 
     /** Есть ли кому доставить перевод: получатель на связи или подключённые пиры. */
@@ -4911,99 +4710,15 @@ public class IrohNode {
         return sent;
     }
 
-    /** @deprecated используйте {@link #getEndpointId()} */
-    @Deprecated
-    private void registerAndroidNetworkCallback(Context ctx) {
-        if (ctx == null) {
-            return;
-        }
-        unregisterAndroidNetworkCallback();
-        try {
-            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(
-                    Context.CONNECTIVITY_SERVICE);
-            if (cm == null) {
-                return;
-            }
-            lastNetworkType = NetworkType.current(ctx);
-            NetworkRequest request = new NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .build();
-            ConnectivityManager.NetworkCallback callback =
-                    new ConnectivityManager.NetworkCallback() {
-                        @Override
-                        public void onAvailable(Network network) {
-                            handleAndroidNetworkChange(
-                                    NetworkType.forNetwork(cm, network));
-                        }
-
-                        @Override
-                        public void onCapabilitiesChanged(Network network,
-                                                          NetworkCapabilities capabilities) {
-                            if (capabilities != null
-                                    && capabilities.hasCapability(
-                                    NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-                                handleAndroidNetworkChange(
-                                        NetworkType.fromCapabilities(capabilities));
-                            }
-                        }
-
-                        @Override
-                        public void onLost(Network network) {
-                            String current = NetworkType.current(appContext);
-                            if (NetworkType.NONE.equals(current)) {
-                                handleAndroidNetworkChange(current);
-                            }
-                        }
-                    };
-            androidNetworkCallback = callback;
-            cm.registerNetworkCallback(request, callback);
-            Log.i(TAG, "Network: Android callback registered, current = "
-                    + lastNetworkType);
-        } catch (Throwable t) {
-            Log.w(TAG, "Network: Android callback registration failed: " + t);
-        }
-    }
-
-    private void unregisterAndroidNetworkCallback() {
-        ConnectivityManager.NetworkCallback callback = androidNetworkCallback;
-        androidNetworkCallback = null;
-        if (callback == null) {
-            return;
-        }
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(
-                    Context.CONNECTIVITY_SERVICE);
-            if (cm != null) {
-                cm.unregisterNetworkCallback(callback);
-                Log.i(TAG, "Network: Android callback unregistered");
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private void handleAndroidNetworkChange(String networkType) {
+    private void handleNetworkChanged(String networkType) {
         String type = networkType == null || networkType.trim().isEmpty()
                 ? NetworkType.NONE : networkType.trim();
-        String previous;
-        synchronized (this) {
-            previous = lastNetworkType;
-            if (type.equals(previous)) {
-                return;
-            }
-            lastNetworkType = type;
-        }
         if (heartbeatRunning) {
             applyHeartbeatState();
         }
-        Log.i(TAG, "Network: Android change " + previous + " -> " + type);
-        if (previous == null || previous.isEmpty()) {
-            return;
-        }
-        if (NetworkType.NONE.equals(type)) {
+        String previous = lastNetworkType;
+        lastNetworkType = type;
+        if (previous == null || previous.isEmpty() || NetworkType.NONE.equals(type)) {
             // Сеть пропала: ждём onAvailable, перезапуск сделаем при появлении.
             return;
         }
