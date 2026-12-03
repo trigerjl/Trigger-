@@ -226,10 +226,6 @@ public class IrohNode {
     private static final String PING_PREFIX = "__triger_ping__";
     /** Ответ на PING (без полезной нагрузки). */
     private static final String PONG_PREFIX = "__triger_pong__";
-    /** Запрос высоты и последнего хеша цепочки. */
-    private static final String GET_CHAIN_REQ_PREFIX = "__triger_get_chain_req__";
-    /** Ответ с высотой, последним хешем, списком блоков и списком валидаторов. */
-    private static final String CHAIN_RESP_PREFIX = "__triger_chain_resp__";
     /** SPV: запрос полного блока по индексу. */
     private static final String GET_BLOCK_REQ_PREFIX = "__triger_get_block_req__";
     /** SPV: ответ с полным блоком. */
@@ -265,10 +261,6 @@ public class IrohNode {
     /** Обновление цены TRG (VWAP) и сделка для синхронизации между узлами. */
     private static final String PRICE_UPDATE_PREFIX = "PRICE_UPDATE:";
     private static final long BLOCK_CACHE_TTL_MS = 24L * 60L * 60L * 1000L;
-    private static final int MAX_CHAIN_SYNC_BLOCKS = 100;
-    private static final long VALIDATOR_RESYNC_INTERVAL_MS = 5000L;
-    private static final int MAX_EMPTY_CHAIN_RESPONSES = 3;
-    private static final long EMPTY_CHAIN_RETRY_MIN_INTERVAL_MS = 5000L;
     /** Сколько помним id входящих сообщений, чтобы не показывать дубль из P2P и Relay. */
     private static final long INCOMING_DEDUP_TTL_MS = 5L * 60L * 1000L;
     private static final int INCOMING_DEDUP_MAX = 512;
@@ -334,8 +326,8 @@ public class IrohNode {
     /** Endpoint ID -> id купленной и применённой рамки профиля. */
     private final Map<String, String> peerFrames = new ConcurrentHashMap<>();
     private final PexManager pexManager = new PexManager();
+    private ChainSyncManager chainSyncManager;
     private final Map<Integer, CachedBlock> blockCache = new ConcurrentHashMap<>();
-    private final Map<String, ChainRetryState> chainRetryStates = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> dialFailureCounts = new ConcurrentHashMap<>();
     private final Map<String, Long> lastPingAtMs = new ConcurrentHashMap<>();
     private final Map<String, Long> lastPongAtMs = new ConcurrentHashMap<>();
@@ -400,7 +392,6 @@ public class IrohNode {
     private volatile ScheduledFuture<?> idleReconnectTask;
     private static final long IDLE_RECONNECT_INTERVAL_MS = 2L * 60L * 1000L;
     private static final long N0_ONLINE_INTERVAL_MS = 5L * 60L * 1000L;
-    private final AtomicLong lastValidatorResyncMs = new AtomicLong(0L);
     private static final long NETWORK_CHANGE_DEBOUNCE_MS = 500L;
     /** Пауза после stop() перед рестартом узла при смене сети. */
     private static final long NETWORK_RESTART_SETTLE_MS = 200L;
@@ -598,6 +589,9 @@ public class IrohNode {
             MarketMakerAPI.initialize(appCtx);
             NetworkFileLogger.init(appCtx);
             ProfileManager.init(appCtx);
+            chainSyncManager = new ChainSyncManager(appCtx,
+                    (peer, payload) -> sendMessage(peer, payload),
+                    this::requestChainFromAllPeers);
             registerDozeReceiver(appCtx);
             networkMonitor = new NetworkMonitor();
             networkMonitor.start(appCtx, newType -> handleNetworkChanged(newType));
@@ -1264,12 +1258,34 @@ public class IrohNode {
                         } else if (text.startsWith(BLOCK_RESP_PREFIX)) {
                             handleBlockResponse(remote,
                                     text.substring(BLOCK_RESP_PREFIX.length()));
-                        } else if (text.startsWith(GET_CHAIN_REQ_PREFIX)) {
-                            handleChainRequest(remote,
-                                    text.substring(GET_CHAIN_REQ_PREFIX.length()));
-                        } else if (text.startsWith(CHAIN_RESP_PREFIX)) {
-                            handleChainResponse(remote,
-                                    text.substring(CHAIN_RESP_PREFIX.length()));
+                        } else if (chainSyncManager != null
+                                && text.startsWith(ChainSyncManager.GET_CHAIN_REQ_PREFIX)) {
+                            chainSyncManager.handleChainRequest(remote,
+                                    text.substring(ChainSyncManager.GET_CHAIN_REQ_PREFIX.length()),
+                                    payload -> sendMessage(remote, payload));
+                        } else if (chainSyncManager != null
+                                && text.startsWith(ChainSyncManager.CHAIN_RESP_PREFIX)) {
+                            String chainPayload =
+                                    text.substring(ChainSyncManager.CHAIN_RESP_PREFIX.length());
+                            int parsedRemoteHeight = 0;
+                            String parsedRemoteLastHash = "";
+                            try {
+                                JSONObject response = new JSONObject(chainPayload);
+                                parsedRemoteHeight = response.optInt("height", 0);
+                                parsedRemoteLastHash = response.optString("lastHash", "");
+                            } catch (Throwable ignored) {
+                            }
+                            final int remoteHeight = parsedRemoteHeight;
+                            final String remoteLastHash = parsedRemoteLastHash;
+                            chainSyncManager.handleChainResponse(remote, chainPayload,
+                                    blocks -> {
+                                        List<String> jsons = new ArrayList<>();
+                                        for (ChainSyncManager.Block block : blocks) {
+                                            jsons.add(block.json);
+                                        }
+                                        notifyChainSync(remote, remoteHeight,
+                                                remoteLastHash, jsons);
+                                    });
                         } else if (text.startsWith(NEWS_BROADCAST_PREFIX)) {
                             handleIncomingNews(remote,
                                     text.substring(NEWS_BROADCAST_PREFIX.length()));
@@ -2848,98 +2864,12 @@ public class IrohNode {
     /** Запрашивает у конкретного пира высоту и последний хеш цепочки. */
     public void requestChainFromPeer(String peerId) {
         final String peer = peerId == null ? "" : peerId.trim();
-        final Context ctx = appContext;
-        if (peer.isEmpty() || ctx == null) {
+        final ChainSyncManager manager = chainSyncManager;
+        if (peer.isEmpty() || manager == null) {
             return;
         }
-        ioExec.submit(() -> {
-            BlockStorage storage = new BlockStorage(ctx);
-            sendChainRequestNow(peer, storage.getBlockCount(), storage.getLastBlockHash());
-        });
-    }
-
-    private void sendChainRequest(String peer, int height, String lastHash) {
-        final String target = peer == null ? "" : peer.trim();
-        if (target.isEmpty()) {
-            return;
-        }
-        ioExec.submit(() -> sendChainRequestNow(target, height, lastHash));
-    }
-
-    private void sendChainRequestNow(String peer, int height, String lastHash) {
-        try {
-            String knownHash = lastHash;
-            if (TextUtils.isEmpty(knownHash)) {
-                Context ctx = appContext;
-                knownHash = ctx == null ? "" : new BlockStorage(ctx).getLastBlockHash();
-            }
-            int requestHeight = Math.max(0, height);
-            JSONObject request = new JSONObject();
-            request.put("height", requestHeight);
-            request.put("lastHash", knownHash);
-            sendMessage(peer, GET_CHAIN_REQ_PREFIX + request.toString());
-            log("Chain: GET_CHAIN_REQ sent to " + peer + ", height=" + requestHeight);
-        } catch (Throwable t) {
-            Log.w(TAG, "Chain: failed to build request for " + peer, t);
-        }
-    }
-
-    private void handleEmptyChainResponse(String from, int remoteHeight) {
-        String peer = from == null ? "" : from.trim();
-        Context ctx = appContext;
-        if (peer.isEmpty() || ctx == null) {
-            return;
-        }
-        BlockStorage storage = new BlockStorage(ctx);
-        int localHeight = storage.getBlockCount();
-        String localLastHash = storage.getLastBlockHash();
-        long now = System.currentTimeMillis();
-        ChainRetryState state = chainRetryStates.computeIfAbsent(peer, key -> new ChainRetryState());
-        synchronized (state) {
-            long elapsed = now - state.lastEmptyAtMs;
-            if (state.lastEmptyAtMs > 0L && elapsed < EMPTY_CHAIN_RETRY_MIN_INTERVAL_MS) {
-                if (!state.retryScheduled) {
-                    state.retryScheduled = true;
-                    long delay = EMPTY_CHAIN_RETRY_MIN_INTERVAL_MS - elapsed;
-                    ioExec.submit(() -> {
-                        sleepQuietly(delay);
-                        synchronized (state) {
-                            state.retryScheduled = false;
-                        }
-                        Context retryCtx = appContext;
-                        BlockStorage retryStorage = retryCtx == null ? null
-                                : new BlockStorage(retryCtx);
-                        int retryHeight = retryStorage == null ? localHeight
-                                : retryStorage.getBlockCount();
-                        String retryHash = retryStorage == null ? localLastHash
-                                : retryStorage.getLastBlockHash();
-                        sendChainRequestNow(peer, retryHeight, retryHash);
-                    });
-                    log("Chain: empty CHAIN_RESP from " + peer + " arrived too fast, retry in "
-                            + delay + "ms");
-                }
-                return;
-            }
-            state.lastEmptyAtMs = now;
-            state.retryScheduled = false;
-            state.emptyCount++;
-            if (state.emptyCount < MAX_EMPTY_CHAIN_RESPONSES) {
-                log("Chain: empty CHAIN_RESP " + state.emptyCount + "/"
-                        + MAX_EMPTY_CHAIN_RESPONSES + " from " + peer
-                        + ", remoteHeight=" + remoteHeight + ", retry at height=" + localHeight);
-                sendChainRequest(peer, localHeight, localLastHash);
-                return;
-            }
-            chainRetryStates.remove(peer, state);
-            Log.w(TAG, "Chain: fork detected after " + state.emptyCount
-                    + " empty responses from " + peer);
-        }
-    }
-
-    private void clearChainRetryState(String from) {
-        if (from != null) {
-            chainRetryStates.remove(from.trim());
-        }
+        ioExec.submit(() -> manager.requestChainFromPeer(
+                peer, payload -> sendMessage(peer, payload)));
     }
 
     /** Запрашивает цепочку у всех активных пиров. */
@@ -3255,146 +3185,6 @@ public class IrohNode {
         }
     }
 
-    private void handleChainRequest(String from, String payload) {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            BlockStorage storage = new BlockStorage(ctx);
-            int last = storage.getLastBlockIndex();
-            int height = Math.max(0, last + 1);
-            int remoteHeight = 0;
-            try {
-                remoteHeight = new JSONObject(payload).optInt("height", 0);
-            } catch (Throwable ignored) {
-            }
-            int start = Math.max(0, remoteHeight);
-            int end = Math.min(last, start + MAX_CHAIN_SYNC_BLOCKS - 1);
-            JSONArray blocks = new JSONArray();
-            for (int i = start; i <= end; i++) {
-                String block = storage.getBlock(i);
-                if (block != null) {
-                    blocks.put(block);
-                }
-            }
-            JSONArray validators = new JSONArray();
-            for (String validator : ValidatorManager.getValidators(ctx)) {
-                validators.put(validator);
-            }
-            JSONObject response = new JSONObject();
-            response.put("height", height);
-            response.put("lastHash", storage.getLastBlockHash());
-            response.put("blocks", blocks);
-            response.put("validators", validators);
-            sendMessage(from, CHAIN_RESP_PREFIX + response.toString());
-            log("Chain: CHAIN_RESP sent to " + from + ", height=" + height
-                    + ", blocks=" + blocks.length() + ", validators=" + validators.length());
-        } catch (Throwable t) {
-            Log.w(TAG, "Chain: failed to handle request from " + from, t);
-        }
-    }
-
-    private void handleChainResponse(String from, String payload) {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            JSONObject response = new JSONObject(payload);
-            int remoteHeight = response.optInt("height", 0);
-            String remoteLastHash = response.optString("lastHash", "");
-            if (response.has("validators")) {
-                List<String> remoteValidators = new ArrayList<>();
-                JSONArray validatorsArray = response.optJSONArray("validators");
-                if (validatorsArray != null) {
-                    for (int i = 0; i < validatorsArray.length(); i++) {
-                        String validator = validatorsArray.optString(i, "").trim();
-                        if (!validator.isEmpty()) {
-                            remoteValidators.add(validator);
-                        }
-                    }
-                }
-                boolean adopted = ValidatorManager.voteForValidators(
-                        ctx, from, remoteValidators);
-                if (adopted) {
-                    log("Chain: validator list updated by consensus, size="
-                            + ValidatorManager.getValidatorCount(ctx));
-                }
-                List<String> localValidators = ValidatorManager.getValidators(ctx);
-                List<String> remoteSorted = new ArrayList<>(remoteValidators);
-                Collections.sort(remoteSorted);
-                if (!remoteValidators.isEmpty()) {
-                    ValidatorManager.markSyncedWithPeers();
-                }
-                Log.d(TAG, "Chain: validators local=" + localValidators
-                        + ", remote=" + remoteSorted);
-                if (!remoteSorted.isEmpty() && !localValidators.containsAll(remoteSorted)) {
-                    long now = System.currentTimeMillis();
-                    long last = lastValidatorResyncMs.get();
-                    if (now - last >= VALIDATOR_RESYNC_INTERVAL_MS
-                            && lastValidatorResyncMs.compareAndSet(last, now)) {
-                        log("Chain: validator lists differ, requesting chain from all peers");
-                        requestChainFromAllPeers();
-                    }
-                }
-            }
-            JSONArray array = response.optJSONArray("blocks");
-            List<String> blocks = new ArrayList<>();
-            if (array != null) {
-                for (int i = 0; i < array.length(); i++) {
-                    String block = array.optString(i, null);
-                    if (block != null && !block.trim().isEmpty()) {
-                        blocks.add(block);
-                    }
-                }
-            }
-            BlockStorage storage = new BlockStorage(ctx);
-            int before = storage.getBlockCount();
-            String localLastHash = storage.getLastBlockHash();
-            if (remoteHeight <= 0 || blocks.isEmpty()) {
-                if (remoteHeight > 0) {
-                    handleEmptyChainResponse(from, remoteHeight);
-                } else {
-                    clearChainRetryState(from);
-                }
-                return;
-            }
-            clearChainRetryState(from);
-            if (before > 0 && remoteHeight > before) {
-                for (String blockJson : blocks) {
-                    try {
-                        JSONObject block = new JSONObject(blockJson);
-                        if (block.optInt("index", -1) != before) {
-                            continue;
-                        }
-                        String prevHash = block.optString("prevHash", "");
-                        if (!prevHash.equals(localLastHash)) {
-                            log("Chain: fork detected, requesting full chain");
-                            sendChainRequest(from, 0, localLastHash);
-                            return;
-                        }
-                        break;
-                    } catch (Throwable ignored) {
-                        break;
-                    }
-                }
-            }
-            if (remoteHeight <= before) {
-                log("Chain: peer " + from + " is not ahead (" + remoteHeight + " <= " + before + ")");
-                return;
-            }
-            log("Chain: CHAIN_RESP from " + from + ", remoteHeight=" + remoteHeight
-                    + ", blocks=" + blocks.size());
-            notifyChainSync(from, remoteHeight, remoteLastHash, blocks);
-            int after = storage.getBlockCount();
-            if (after > before && after < remoteHeight) {
-                requestChainFromPeer(from);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Chain: failed to handle response from " + from, t);
-        }
-    }
 
     private void notifyPeerConnected(String peerEndpointId) {
         for (OnPeerConnectedListener l : peerConnectedListeners) {
@@ -4900,12 +4690,6 @@ public class IrohNode {
         } catch (Throwable t) {
             return false;
         }
-    }
-
-    private static final class ChainRetryState {
-        int emptyCount;
-        long lastEmptyAtMs;
-        boolean retryScheduled;
     }
 
     private static final class KnownAddr {
