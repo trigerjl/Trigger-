@@ -128,8 +128,7 @@ public class IrohNode {
         void onPeerRead(String fromEndpointId, long upToTimestamp);
     }
 
-    public interface OnBlockListener {
-        void onBlock(String fromEndpointId, String blockJson);
+    public interface OnBlockListener extends BlockManager.OnBlockReceivedListener {
     }
 
     public interface OnChainSyncListener {
@@ -228,8 +227,6 @@ public class IrohNode {
     private static final String PONG_PREFIX = "__triger_pong__";
     /** SPV: запрос полного блока по индексу. */
     private static final String GET_BLOCK_REQ_PREFIX = "__triger_get_block_req__";
-    /** SPV: ответ с полным блоком. */
-    private static final String BLOCK_RESP_PREFIX = "__triger_block_resp__";
     /** Объявление маркета. */
     private static final String MARKET_ITEM_PREFIX = "MARKET_ITEM:";
     /** Подписанная новость, защищённая платой за публикацию. */
@@ -310,7 +307,6 @@ public class IrohNode {
     private volatile OnMessageListener messageListener;
     private volatile OnTypingListener typingListener;
     private volatile OnReadReceiptListener readReceiptListener;
-    private final CopyOnWriteArrayList<OnBlockListener> blockListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<OnChainSyncListener> chainSyncListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<OnPeerConnectedListener> peerConnectedListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<OnPeerDiscoveredListener> peerDiscoveredListeners = new CopyOnWriteArrayList<>();
@@ -326,6 +322,7 @@ public class IrohNode {
     /** Endpoint ID -> id купленной и применённой рамки профиля. */
     private final Map<String, String> peerFrames = new ConcurrentHashMap<>();
     private final PexManager pexManager = new PexManager();
+    private BlockManager blockManager = new BlockManager();
     private ChainSyncManager chainSyncManager;
     private final Map<Integer, CachedBlock> blockCache = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> dialFailureCounts = new ConcurrentHashMap<>();
@@ -498,13 +495,11 @@ public class IrohNode {
     }
 
     public void addOnBlockListener(OnBlockListener l) {
-        if (l != null) {
-            blockListeners.addIfAbsent(l);
-        }
+        blockManager.addListener(l);
     }
 
     public void removeOnBlockListener(OnBlockListener l) {
-        blockListeners.remove(l);
+        blockManager.removeListener(l);
     }
 
     public void addOnChainSyncListener(OnChainSyncListener l) {
@@ -589,6 +584,7 @@ public class IrohNode {
             MarketMakerAPI.initialize(appCtx);
             NetworkFileLogger.init(appCtx);
             ProfileManager.init(appCtx);
+            blockManager.init(appCtx);
             chainSyncManager = new ChainSyncManager(appCtx,
                     (peer, payload) -> sendMessage(peer, payload),
                     this::requestChainFromAllPeers);
@@ -1253,11 +1249,13 @@ public class IrohNode {
                             handleIncomingPriceUpdate(remote,
                                     text.substring(PRICE_UPDATE_PREFIX.length()));
                         } else if (text.startsWith(GET_BLOCK_REQ_PREFIX)) {
-                            handleBlockRequest(remote,
-                                    text.substring(GET_BLOCK_REQ_PREFIX.length()));
-                        } else if (text.startsWith(BLOCK_RESP_PREFIX)) {
+                            blockManager.handleBlockRequest(remote,
+                                    text.substring(GET_BLOCK_REQ_PREFIX.length()),
+                                    payload -> sendMessage(remote, payload),
+                                    this::log);
+                        } else if (text.startsWith(BlockManager.BLOCK_RESP_PREFIX)) {
                             handleBlockResponse(remote,
-                                    text.substring(BLOCK_RESP_PREFIX.length()));
+                                    text.substring(BlockManager.BLOCK_RESP_PREFIX.length()));
                         } else if (chainSyncManager != null
                                 && text.startsWith(ChainSyncManager.GET_CHAIN_REQ_PREFIX)) {
                             chainSyncManager.handleChainRequest(remote,
@@ -1289,10 +1287,8 @@ public class IrohNode {
                         } else if (text.startsWith(NEWS_BROADCAST_PREFIX)) {
                             handleIncomingNews(remote,
                                     text.substring(NEWS_BROADCAST_PREFIX.length()));
-                        } else if (isBlockJson(text)) {
-                            if (validateBlock(remote, text)) {
-                                notifyBlock(remote, text);
-                            }
+                        } else if (BlockManager.isBlockJson(text)) {
+                            blockManager.handleIncomingBlock(remote, text);
                         } else {
                             if (TransferManager.isTechnicalTransferPayload(text)) {
                                 Log.i(TAG, "Iroh: routing raw transfer payload from "
@@ -2847,20 +2843,6 @@ public class IrohNode {
         }
     }
 
-    private static boolean isBlockJson(String text) {
-        String trimmed = text.trim();
-        if (!trimmed.startsWith("{") || !trimmed.contains("\"index\"")
-                || !trimmed.contains("\"hash\"")) {
-            return false;
-        }
-        try {
-            JSONObject obj = new JSONObject(trimmed);
-            return obj.has("index") && obj.has("hash");
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
     /** Запрашивает у конкретного пира высоту и последний хеш цепочки. */
     public void requestChainFromPeer(String peerId) {
         final String peer = peerId == null ? "" : peerId.trim();
@@ -3108,29 +3090,6 @@ public class IrohNode {
         return cached.json;
     }
 
-    private void handleBlockRequest(String from, String payload) {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            int index = new JSONObject(payload).optInt("index", -1);
-            BlockStorage storage = new BlockStorage(ctx);
-            String block = index < 0 ? null : storage.getStoredBlock(index);
-            JSONObject response = new JSONObject();
-            response.put("index", index);
-            response.put("found", block != null);
-            if (block != null) {
-                response.put("block", new JSONObject(block));
-            }
-            sendMessage(from, BLOCK_RESP_PREFIX + response.toString());
-            log("SPV: BLOCK_RESP sent to " + from + ", index=" + index
-                    + ", found=" + (block != null));
-        } catch (Throwable t) {
-            Log.w(TAG, "SPV: failed to handle block request from " + from, t);
-        }
-    }
-
     private void handleBlockResponse(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
@@ -3153,7 +3112,7 @@ public class IrohNode {
             if (!storage.isSpvMode() && !storage.hasBlock(index)) {
                 storage.saveBlock(blockJson);
             }
-            notifyBlock(from, blockJson);
+            blockManager.notifyBlock(from, blockJson);
             log("SPV: full block cached, index=" + index);
         } catch (Throwable t) {
             Log.w(TAG, "SPV: failed to handle block response from " + from, t);
@@ -3227,68 +3186,10 @@ public class IrohNode {
         }
     }
 
-    private boolean validateBlock(String from, String blockJson) {
-        try {
-            JSONObject obj = new JSONObject(blockJson);
-            Context ctx = appContext;
-            BlockStorage storage = ctx == null ? null : new BlockStorage(ctx);
-            boolean spv = storage != null && storage.isSpvMode();
-            String signature = obj.optString(BlockStorage.FIELD_SIGNATURE, "").trim();
-            if (signature.isEmpty()) {
-                log(blockErrorMessage(R.string.block_missing_signature, from));
-                return false;
-            }
-            if (!BlockStorage.verifyBlockHash(obj)) {
-                log(blockErrorMessage(R.string.block_invalid_hash, from));
-                return false;
-            }
-            if (!BlockStorage.verifyBlockSignature(obj)) {
-                log(blockErrorMessage(R.string.block_invalid_signature, from));
-                return false;
-            }
-            if (!BlockStorage.isValidatorAuthorized(ctx, obj)) {
-                Log.w(TAG, "rejecting block from unauthorized validator");
-                return false;
-            }
-            if (ctx != null) {
-                if (spv) {
-                    for (JSONObject tx : TransferManager.extractTransactions(
-                            obj.optString("data", ""))) {
-                        if (!TransferManager.isValidTransaction(tx)) {
-                            log(blockErrorMessage(R.string.block_invalid_transaction, from));
-                            return false;
-                        }
-                    }
-                } else if (!TransferManager.validateBlockData(
-                        ctx, storage.getAllBlocks(), obj.optString("data", ""),
-                        obj.optString("validator", ""))) {
-                    log(blockErrorMessage(R.string.block_invalid_transaction, from));
-                    return false;
-                }
-            }
-            return true;
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: failed to validate block from " + from, t);
-            log(blockErrorMessage(R.string.block_invalid_signature, from));
-            return false;
-        }
-    }
-
     private String blockErrorMessage(int messageRes, String from) {
         Context ctx = appContext;
         String message = ctx == null ? "" : ctx.getString(messageRes);
         return from == null || from.isEmpty() ? message : message + " (" + from + ")";
-    }
-
-    private void notifyBlock(String from, String blockJson) {
-        SignerService.recordBlockReceived(appContext);
-        for (OnBlockListener l : blockListeners) {
-            try {
-                l.onBlock(from, blockJson);
-            } catch (Throwable t) {
-                Log.w(TAG, "Iroh: block listener failed", t);
-            }
-        }
     }
 
     private static boolean isConnectionAlive(Connection conn) {
@@ -3576,14 +3477,8 @@ public class IrohNode {
 
     /** Рассылает блок всем подключённым пирам через Iroh. */
     public void broadcastBlock(String blockJson) {
-        if (blockJson == null || blockJson.isEmpty()) {
-            return;
-        }
-        List<String> peers = getConnectedPeers();
-        Log.i(TAG, "Iroh: broadcasting block to " + peers.size() + " peers");
-        for (String peer : peers) {
-            sendMessage(peer, blockJson);
-        }
+        blockManager.broadcastBlock(blockJson, getConnectedPeers(),
+                (peer, payload) -> sendMessage(peer, payload));
     }
 
     /** Рассылает объявление маркета всем подключённым пирам. */
