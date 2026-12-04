@@ -10,7 +10,6 @@ import org.web3j.crypto.Keys;
 import org.web3j.utils.Numeric;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -24,7 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * P2P-обменник TRG на фиат. Объявления и заявки подписываются ключом
  * инициатора, а TRG продавца удерживаются в эскроу до подтверждения фиата.
  */
-public class P2PExchangeManager {
+public class P2PExchangeManager implements OrderMatcher.Host {
     private static final String TAG = "P2PExchangeManager";
     private static final String PREFS_NAME = "triger_p2p_exchange";
     private static final String OFFER_PREFIX = "offer_";
@@ -137,6 +136,7 @@ public class P2PExchangeManager {
     private final SharedPreferences prefs;
     private final SharedPreferences securePrefs;
     private final PriceOracle priceOracle;
+    private final OrderMatcher orderMatcher;
 
     public P2PExchangeManager(Context context) {
         this.context = context.getApplicationContext();
@@ -145,6 +145,7 @@ public class P2PExchangeManager {
         this.securePrefs = secure != null ? secure : this.prefs;
         migrateSecretsToSecure();
         this.priceOracle = new PriceOracle(this.context);
+        this.orderMatcher = new OrderMatcher(this.context, this);
         MarketMakerAPI.initialize(this.context);
     }
 
@@ -323,7 +324,7 @@ public class P2PExchangeManager {
                             R.string.exchange_error_active_deal));
                 }
                 String secret = securePrefs.getString(OFFER_SECRET_PREFIX + offerId, "");
-                ECKeyPair escrowKey = keyPairFromHex(secret);
+                ECKeyPair escrowKey = OrderMatcher.keyPairFromHex(secret);
                 if (escrowKey == null || !TransferManager.isValidAddress(
                         offer.getEscrowAddress())) {
                     return Result.error(context.getString(
@@ -425,7 +426,8 @@ public class P2PExchangeManager {
             }
             saveOrder(placed);
             IrohNode.getInstance().broadcastOrder(placed.toJson());
-            boolean matched = placed.isMarketMaker() && matchOrdersLocked() > 0;
+            boolean matched = placed.isMarketMaker()
+                    && orderMatcher.matchOrders(getOpenOrders()) > 0;
             notifyChanged();
             Order result = getOrder(id);
             return Result.order(context, result == null ? placed : result, matched);
@@ -481,36 +483,16 @@ public class P2PExchangeManager {
     }
 
     public Order getOrderByDealId(String dealId, boolean sell) {
-        if (dealId == null || dealId.trim().isEmpty()) {
-            return null;
-        }
-        for (Order order : getOrders()) {
-            if (sell != order.isSell()) {
-                continue;
-            }
-            if (dealId.equals(order.getDealId())) {
-                return order;
-            }
-        }
-        return null;
+        return orderMatcher.getOrderByDealId(dealId, sell);
     }
 
     public List<Order> getOrdersForDeal(String dealId) {
-        List<Order> result = new ArrayList<>();
-        if (dealId == null || dealId.trim().isEmpty()) {
-            return result;
-        }
-        for (Order order : getOrders()) {
-            if (dealId.equals(order.getDealId())) {
-                result.add(order);
-            }
-        }
-        return result;
+        return orderMatcher.getOrdersForDeal(dealId);
     }
 
     public int matchOrders() {
         synchronized (ACTION_LOCK) {
-            return matchOrdersLocked();
+            return orderMatcher.matchOrders(getOpenOrders());
         }
     }
 
@@ -539,7 +521,7 @@ public class P2PExchangeManager {
             }
             if (order.isSell() && TransferManager.isValidAddress(order.getEscrowAddress())) {
                 String secret = securePrefs.getString(ORDER_SECRET_PREFIX + order.getId(), "");
-                ECKeyPair escrowKey = keyPairFromHex(secret);
+                ECKeyPair escrowKey = OrderMatcher.keyPairFromHex(secret);
                 if (escrowKey == null) {
                     return Result.error(context.getString(
                             R.string.error_signing_key_unavailable));
@@ -581,7 +563,7 @@ public class P2PExchangeManager {
             if (!local.equals(TransferManager.normalizeAddress(buyer))) {
                 return Result.error(context.getString(R.string.exchange_error_forbidden));
             }
-            updateDealStatus(order.getDealId(), Order.STATUS_PAID);
+            orderMatcher.updateDealStatus(order.getDealId(), Order.STATUS_PAID);
             IrohNode.getInstance().broadcastExchangeOrderStatus(
                     orderStatusJson(order.getId(), order.getDealId(), "FIAT_PAID"));
             notifyChanged();
@@ -616,7 +598,7 @@ public class P2PExchangeManager {
             }
             IrohNode.getInstance().broadcastExchangeOrderStatus(
                     orderStatusJson(order.getId(), order.getDealId(), "SETTLED"));
-            finalizeDealOrders(order.getDealId(), Order.STATUS_SETTLED);
+            orderMatcher.finalizeDealOrders(order.getDealId(), Order.STATUS_SETTLED);
             KeyManager.refreshLocalBalance(context);
             notifyChanged();
             return Result.success(context, R.string.exchange_confirm_done);
@@ -637,18 +619,19 @@ public class P2PExchangeManager {
             return false;
         }
         Order existing = getOrder(incoming.getId());
-        if (existing != null && isReopenedPartial(existing, incoming)) {
+        if (existing != null && OrderMatcher.isReopenedPartial(existing, incoming)) {
             saveOrder(incoming);
-            matchOrdersLocked();
+            orderMatcher.matchOrders(getOpenOrders());
             notifyChanged();
             return true;
         }
         if (existing != null) {
-            if (isTerminalStatus(existing.getStatus())
+            if (OrderMatcher.isTerminalStatus(existing.getStatus())
                     && !existing.getStatus().equals(incoming.getStatus())) {
                 return false;
             }
-            if (statusRank(incoming.getStatus()) < statusRank(existing.getStatus())) {
+            if (OrderMatcher.statusRank(incoming.getStatus())
+                    < OrderMatcher.statusRank(existing.getStatus())) {
                 return false;
             }
             if (existing.getStatus().equals(incoming.getStatus())
@@ -663,7 +646,7 @@ public class P2PExchangeManager {
             }
         }
         saveOrder(incoming);
-        matchOrdersLocked();
+        orderMatcher.matchOrders(getOpenOrders());
         notifyChanged();
         return true;
     }
@@ -721,7 +704,7 @@ public class P2PExchangeManager {
             return;
         }
         if ("FIAT_PAID".equals(status)) {
-            updateDealStatus(dealId, Order.STATUS_PAID);
+            orderMatcher.updateDealStatus(dealId, Order.STATUS_PAID);
             Order sell = getOrderByDealId(dealId, true);
             String local = TransferManager.normalizeAddress(
                     KeyManager.getOrCreateAddress(context));
@@ -732,9 +715,9 @@ public class P2PExchangeManager {
                         context.getString(R.string.exchange_notify_paid));
             }
         } else if ("SETTLED".equals(status)) {
-            finalizeDealOrders(dealId, Order.STATUS_SETTLED);
+            orderMatcher.finalizeDealOrders(dealId, Order.STATUS_SETTLED);
         } else if ("REFUNDED".equals(status)) {
-            finalizeDealOrders(dealId, Order.STATUS_REFUNDED);
+            orderMatcher.finalizeDealOrders(dealId, Order.STATUS_REFUNDED);
         } else {
             return;
         }
@@ -748,7 +731,7 @@ public class P2PExchangeManager {
         synchronized (ACTION_LOCK) {
             IrohNode.getInstance().broadcastExchangeOrderStatus(
                     orderStatusJson("", dealId, "REFUNDED"));
-            finalizeDealOrders(dealId, Order.STATUS_REFUNDED);
+            orderMatcher.finalizeDealOrders(dealId, Order.STATUS_REFUNDED);
             notifyChanged();
         }
     }
@@ -761,7 +744,7 @@ public class P2PExchangeManager {
         synchronized (ACTION_LOCK) {
             IrohNode.getInstance().broadcastExchangeOrderStatus(
                     orderStatusJson("", dealId, "SETTLED"));
-            finalizeDealOrders(dealId, Order.STATUS_SETTLED);
+            orderMatcher.finalizeDealOrders(dealId, Order.STATUS_SETTLED);
             notifyChanged();
         }
     }
@@ -1092,7 +1075,7 @@ public class P2PExchangeManager {
                         REQUEST_SECRET_PREFIX + request.getId(), "");
                 escrowAddress = request.getEscrowAddress();
             }
-            ECKeyPair escrowKey = keyPairFromHex(secret);
+            ECKeyPair escrowKey = OrderMatcher.keyPairFromHex(secret);
             if (escrowKey == null || !TransferManager.isValidAddress(escrowAddress)) {
                 return Result.error(context.getString(
                         R.string.error_signing_key_unavailable));
@@ -1262,104 +1245,7 @@ public class P2PExchangeManager {
         prefs.edit().putString(REQUEST_STATE_PREFIX + requestId, status).apply();
     }
 
-    private int matchOrdersLocked() {
-        int matches = 0;
-        boolean progress = true;
-        while (progress) {
-            progress = false;
-            List<Order> sells = new ArrayList<>();
-            List<Order> buys = new ArrayList<>();
-            for (Order order : getOpenOrders()) {
-                if (order.isSell()) {
-                    sells.add(order);
-                } else if (order.isBuy()) {
-                    buys.add(order);
-                }
-            }
-            sells.sort(Comparator.comparingDouble(Order::unitPrice)
-                    .thenComparingLong(Order::getTimestamp));
-            buys.sort(Comparator.comparingDouble(Order::unitPrice).reversed()
-                    .thenComparingLong(Order::getTimestamp));
-            for (Order sell : sells) {
-                if (!securePrefs.contains(ORDER_SECRET_PREFIX + sell.getId())) {
-                    continue;
-                }
-                for (Order buy : buys) {
-                    if (!sell.getCurrency().equals(buy.getCurrency())) {
-                        continue;
-                    }
-                    if (TransferManager.normalizeAddress(sell.getCreatorAddress())
-                            .equals(TransferManager.normalizeAddress(
-                                    buy.getCreatorAddress()))) {
-                        continue;
-                    }
-                    if (buy.unitPrice() + 0.00000001 < sell.unitPrice()) {
-                        continue;
-                    }
-                    if (executeMatchLocked(sell, buy)) {
-                        matches++;
-                        progress = true;
-                    }
-                    break;
-                }
-                if (progress) {
-                    break;
-                }
-            }
-        }
-        return matches;
-    }
-
-    private boolean executeMatchLocked(Order sell, Order buy) {
-        double amount = Math.min(sell.getRemainingTRG(), buy.getRemainingTRG());
-        if (!isValidAmount(amount)) {
-            return false;
-        }
-        String secret = securePrefs.getString(ORDER_SECRET_PREFIX + sell.getId(), "");
-        ECKeyPair escrowKey = keyPairFromHex(secret);
-        if (escrowKey == null) {
-            return false;
-        }
-        BigDecimal amountValue = BigDecimal.valueOf(amount)
-                .setScale(8, RoundingMode.HALF_UP);
-        String amountText = amountValue.stripTrailingZeros().toPlainString();
-        String escrowAmountText = amountValue.add(
-                TransferManager.calculateFee(amountValue))
-                .stripTrailingZeros().toPlainString();
-        BigDecimal fiatValue = BigDecimal.valueOf(sell.unitPrice())
-                .multiply(amountValue)
-                .setScale(8, RoundingMode.HALF_UP);
-        String fiatText = fiatValue.stripTrailingZeros().toPlainString();
-        String title = "P2P " + amountText + " TRG";
-        EscrowDeal deal = EscrowManager.createExchangeDeal(context,
-                sell.getId() + ":" + UUID.randomUUID(),
-                buy.getCreatorAddress(), sell.getCreatorAddress(),
-                sell.getEscrowAddress(), secret, amountText, escrowAmountText, title);
-        if (deal == null) {
-            return false;
-        }
-        sell.setDeal(deal.getId(), amountText, fiatText, buy.getCreatorAddress());
-        buy.setDeal(deal.getId(), amountText, fiatText, sell.getCreatorAddress());
-        sell.fill(amount);
-        buy.fill(amount);
-        sell.setStatus(Order.STATUS_MATCHED);
-        buy.setStatus(Order.STATUS_MATCHED);
-        saveOrder(sell);
-        saveOrder(buy);
-        String tradeId = deal.getId();
-        long tradeTime = System.currentTimeMillis();
-        priceOracle.recordTrade(tradeId, sell.unitPrice(), amount,
-                sell.getCurrency(), tradeTime);
-        IrohNode.getInstance().broadcastPriceUpdate(priceOracle.createPriceUpdate(
-                tradeId, sell.unitPrice(), amount, sell.getCurrency(), tradeTime));
-        PriceOracle.notifyPriceChanged();
-        IrohNode.getInstance().broadcastOrder(sell.toJson());
-        IrohNode.getInstance().broadcastOrder(buy.toJson());
-        notifyChanged();
-        return true;
-    }
-
-    private void saveOrder(Order order) {
+    public void saveOrder(Order order) {
         if (order == null) {
             return;
         }
@@ -1387,7 +1273,7 @@ public class P2PExchangeManager {
                 || order.getCreatorNickname().length() > 100
                 || order.getTimestamp() <= 0L
                 || !TransferManager.isValidAddress(creator)
-                || !isValidOrderStatus(status)) {
+                || !OrderMatcher.isValidOrderStatus(status)) {
             return false;
         }
         if (order.isSell() && !TransferManager.isValidAddress(
@@ -1395,87 +1281,6 @@ public class P2PExchangeManager {
             return false;
         }
         return order.verifySignature();
-    }
-
-    private static boolean isValidOrderStatus(String status) {
-        return Order.STATUS_OPEN.equals(status)
-                || Order.STATUS_MATCHED.equals(status)
-                || Order.STATUS_PAID.equals(status)
-                || Order.STATUS_SETTLED.equals(status)
-                || Order.STATUS_FILLED.equals(status)
-                || Order.STATUS_CANCELLED.equals(status)
-                || Order.STATUS_REFUNDED.equals(status);
-    }
-
-    private static int statusRank(String status) {
-        if (Order.STATUS_OPEN.equals(status)) {
-            return 0;
-        }
-        if (Order.STATUS_MATCHED.equals(status) || Order.STATUS_FILLED.equals(status)) {
-            return 1;
-        }
-        if (Order.STATUS_PAID.equals(status)) {
-            return 2;
-        }
-        if (Order.STATUS_SETTLED.equals(status)) {
-            return 3;
-        }
-        if (Order.STATUS_REFUNDED.equals(status)) {
-            return 4;
-        }
-        if (Order.STATUS_CANCELLED.equals(status)) {
-            return 5;
-        }
-        return -1;
-    }
-
-    private static boolean isTerminalStatus(String status) {
-        return Order.STATUS_SETTLED.equals(status)
-                || Order.STATUS_CANCELLED.equals(status)
-                || Order.STATUS_REFUNDED.equals(status);
-    }
-
-    private static boolean isReopenedPartial(Order existing, Order incoming) {
-        if (!incoming.isOpen() || !incoming.getDealId().isEmpty()) {
-            return false;
-        }
-        if (existing.getDealId().isEmpty()) {
-            return false;
-        }
-        if (incoming.getRemainingTRG() <= 0.00000001
-                || incoming.getRemainingTRG() > existing.getRemainingTRG() + 0.00000001) {
-            return false;
-        }
-        String status = existing.getStatus();
-        return Order.STATUS_MATCHED.equals(status)
-                || Order.STATUS_PAID.equals(status)
-                || Order.STATUS_SETTLED.equals(status)
-                || Order.STATUS_REFUNDED.equals(status);
-    }
-
-    private void updateDealStatus(String dealId, String status) {
-        for (Order order : getOrdersForDeal(dealId)) {
-            order.setStatus(status);
-            if (Order.STATUS_PAID.equals(status) && order.getPaidAt() <= 0L) {
-                order.setPaidAt(System.currentTimeMillis());
-            }
-            saveOrder(order);
-            IrohNode.getInstance().broadcastOrder(order.toJson());
-        }
-    }
-
-    private void finalizeDealOrders(String dealId, String status) {
-        List<Order> affected = getOrdersForDeal(dealId);
-        for (Order order : affected) {
-            if (order.getRemainingTRG() > 0.00000001) {
-                order.setStatus(Order.STATUS_OPEN);
-                order.clearDeal();
-            } else {
-                order.setStatus(status);
-            }
-            saveOrder(order);
-            IrohNode.getInstance().broadcastOrder(order.toJson());
-        }
     }
 
     private static final java.util.List<String> ORDER_STATUS_SIGN_FIELDS =
@@ -1596,19 +1401,22 @@ public class P2PExchangeManager {
         return value == null ? "" : value.trim();
     }
 
-    private static ECKeyPair keyPairFromHex(String hex) {
-        try {
-            String clean = hex == null ? "" : hex.trim();
-            if (clean.startsWith("0x") || clean.startsWith("0X")) {
-                clean = clean.substring(2);
-            }
-            if (clean.isEmpty()) {
-                return null;
-            }
-            return ECKeyPair.create(new BigInteger(clean, 16));
-        } catch (Throwable t) {
-            return null;
-        }
+    @Override
+    public String getOrderSecret(String orderId) {
+        String key = ORDER_SECRET_PREFIX + orderId;
+        return securePrefs.contains(key) ? securePrefs.getString(key, "") : null;
+    }
+
+    @Override
+    public void onMatchExecuted(String tradeId, double price, double amount,
+                                String currency, long timestamp, Order sell, Order buy) {
+        priceOracle.recordTrade(tradeId, price, amount, currency, timestamp);
+        IrohNode.getInstance().broadcastPriceUpdate(priceOracle.createPriceUpdate(
+                tradeId, price, amount, currency, timestamp));
+        PriceOracle.notifyPriceChanged();
+        IrohNode.getInstance().broadcastOrder(sell.toJson());
+        IrohNode.getInstance().broadcastOrder(buy.toJson());
+        notifyChanged();
     }
 
     private void notifyChanged() {
