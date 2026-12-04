@@ -76,7 +76,7 @@ import kotlinx.coroutines.Dispatchers;
  * Без него n0/DNS-резолвер на Android не работает.
  */
 public class IrohNode {
-    private static final String TAG = "IrohNode";
+    static final String TAG = "IrohNode";
     private static volatile IrohNode instance;
 
     private final AtomicBoolean started = new AtomicBoolean(false);
@@ -216,53 +216,53 @@ public class IrohNode {
     }
 
     /** Запрос глобального поиска контакта по нику. */
-    private static final String SEARCH_REQUEST_PREFIX = "__triger_search_req__";
+    static final String SEARCH_REQUEST_PREFIX = "__triger_search_req__";
     /** Ответ на запрос глобального поиска контакта по нику. */
-    private static final String SEARCH_RESPONSE_PREFIX = "__triger_search_res__";
+    static final String SEARCH_RESPONSE_PREFIX = "__triger_search_res__";
     /** Пользовательское сообщение с id для дедупликации доставки. */
-    private static final String CHAT_MSG_PREFIX = "__triger_msg__";
+    static final String CHAT_MSG_PREFIX = "__triger_msg__";
 
-    private static final String READ_RECEIPT_PREFIX = "__triger_read_receipt__";
+    static final String READ_RECEIPT_PREFIX = "__triger_read_receipt__";
     /** Служебный пакет «собеседник печатает». */
-    private static final String TYPING_START_PREFIX = "__triger_typing_start__";
+    static final String TYPING_START_PREFIX = "__triger_typing_start__";
     /** Служебный пакет «собеседник перестал печатать». */
-    private static final String TYPING_STOP_PREFIX = "__triger_typing_stop__";
+    static final String TYPING_STOP_PREFIX = "__triger_typing_stop__";
     /** Лёгкий пакет проверки жизни соединения (без полезной нагрузки). */
-    private static final String PING_PREFIX = "__triger_ping__";
+    static final String PING_PREFIX = "__triger_ping__";
     /** Ответ на PING (без полезной нагрузки). */
-    private static final String PONG_PREFIX = "__triger_pong__";
+    static final String PONG_PREFIX = "__triger_pong__";
     /** SPV: запрос полного блока по индексу. */
-    private static final String GET_BLOCK_REQ_PREFIX = "__triger_get_block_req__";
+    static final String GET_BLOCK_REQ_PREFIX = "__triger_get_block_req__";
     /** Объявление маркета. */
-    private static final String MARKET_ITEM_PREFIX = "MARKET_ITEM:";
+    static final String MARKET_ITEM_PREFIX = "MARKET_ITEM:";
     /** Подписанная новость, защищённая платой за публикацию. */
     public static final String NEWS_BROADCAST_PREFIX = "NEWS_BROADCAST:";
 
     public static final String MARKET_MAKER_REQ_PREFIX = "MARKET_MAKER_REQ:";
 
-    private static final String MARKET_MAKER_RESP_PREFIX = "MARKET_MAKER_RESP:";
+    static final String MARKET_MAKER_RESP_PREFIX = "MARKET_MAKER_RESP:";
     /** Объявление P2P-обменника. */
-    private static final String P2P_EXCHANGE_PREFIX = "P2P_EXCHANGE:";
+    static final String P2P_EXCHANGE_PREFIX = "P2P_EXCHANGE:";
     /** Заявка на обмен P2P. */
-    private static final String P2P_EXCHANGE_REQUEST_PREFIX = "P2P_EXCHANGE_REQUEST:";
+    static final String P2P_EXCHANGE_REQUEST_PREFIX = "P2P_EXCHANGE_REQUEST:";
     /** Статус заявки P2P-обмена. */
-    private static final String P2P_EXCHANGE_STATUS_PREFIX = "P2P_EXCHANGE_STATUS:";
+    static final String P2P_EXCHANGE_STATUS_PREFIX = "P2P_EXCHANGE_STATUS:";
     /** Снятие объявления P2P-обменника. */
-    private static final String P2P_EXCHANGE_REMOVE_PREFIX = "P2P_EXCHANGE_REMOVE:";
+    static final String P2P_EXCHANGE_REMOVE_PREFIX = "P2P_EXCHANGE_REMOVE:";
     /** P2P-ордер на покупку или продажу TRG. */
-    private static final String P2P_ORDER_PREFIX = "P2P_ORDER:";
+    static final String P2P_ORDER_PREFIX = "P2P_ORDER:";
     /** Устаревший префикс P2P-ордера, поддерживаем для совместимости. */
-    private static final String P2P_EXCHANGE_ORDER_PREFIX = "P2P_EXCHANGE_ORDER:";
+    static final String P2P_EXCHANGE_ORDER_PREFIX = "P2P_EXCHANGE_ORDER:";
     /** Статус P2P-ордера (подтверждение фиата, расчёт). */
-    private static final String P2P_EXCHANGE_ORDER_STATUS_PREFIX = "P2P_EXCHANGE_ORDER_STATUS:";
+    static final String P2P_EXCHANGE_ORDER_STATUS_PREFIX = "P2P_EXCHANGE_ORDER_STATUS:";
     /** Спор P2P-обменника и список назначенных арбитров. */
-    private static final String P2P_DISPUTE_PREFIX = "P2P_DISPUTE:";
+    static final String P2P_DISPUTE_PREFIX = "P2P_DISPUTE:";
     /** Голос арбитра по спору. */
-    private static final String P2P_DISPUTE_VOTE_PREFIX = "P2P_DISPUTE_VOTE:";
+    static final String P2P_DISPUTE_VOTE_PREFIX = "P2P_DISPUTE_VOTE:";
     /** Итог спора после подсчёта голосов. */
-    private static final String P2P_DISPUTE_STATUS_PREFIX = "P2P_DISPUTE_STATUS:";
+    static final String P2P_DISPUTE_STATUS_PREFIX = "P2P_DISPUTE_STATUS:";
     /** Обновление цены TRG (VWAP) и сделка для синхронизации между узлами. */
-    private static final String PRICE_UPDATE_PREFIX = "PRICE_UPDATE:";
+    static final String PRICE_UPDATE_PREFIX = "PRICE_UPDATE:";
     private static final long BLOCK_CACHE_TTL_MS = 24L * 60L * 60L * 1000L;
     /** Сколько помним id входящих сообщений, чтобы не показывать дубль из P2P и Relay. */
     private static final long INCOMING_DEDUP_TTL_MS = 5L * 60L * 1000L;
@@ -402,7 +402,7 @@ public class IrohNode {
     private volatile String deviceId = "";
     private final AtomicBoolean firstMdnsTimingLogged = new AtomicBoolean(false);
     private final AtomicBoolean firstOutgoingMessageTimingLogged = new AtomicBoolean(false);
-    private final AtomicBoolean firstIncomingMessageTimingLogged = new AtomicBoolean(false);
+    final AtomicBoolean firstIncomingMessageTimingLogged = new AtomicBoolean(false);
 
     private IrohNode() {}
 
@@ -910,7 +910,7 @@ public class IrohNode {
     }
 
     /** PEX_QUERY без ника: собеседник отвечает списком известных ему пиров. */
-    private void sendPexListQuery(String peer) {
+    void sendPexListQuery(String peer) {
         if (peer == null || peer.trim().isEmpty()) {
             return;
         }
@@ -1090,7 +1090,7 @@ public class IrohNode {
         t.start();
     }
 
-    private void handleIncoming(Incoming incoming) {
+    void handleIncoming(Incoming incoming) {
         try {
             computer.iroh.Accepting accepting = IrohIo.beginAcceptIncoming(incoming);
             String offeredAlpn;
@@ -1183,161 +1183,8 @@ public class IrohNode {
                 try {
                     RecvStream recv = bi.recv();
                     String text = IrohIo.receiveText(recv);
-                    Log.d("IrohDebug", "Received raw (len="
-                            + (text == null ? 0 : text.length()) + "): " + IrohLogUtils.logSnippet(text));
-                    if (text == null || (!text.startsWith(PING_PREFIX)
-                            && !text.startsWith(PONG_PREFIX))) {
-                        Log.i(TAG, "Received raw: " + IrohLogUtils.logSnippet(text));
-                    }
-                    if (text != null && !text.isEmpty()) {
-                        if (text.startsWith(PING_PREFIX)) {
-                            sendMessage(remote, PONG_PREFIX);
-                            Log.d("Heartbeat", "Pong sent to " + remote);
-                        } else if (text.startsWith(PONG_PREFIX)) {
-                            notePongReceived(remote);
-                            Log.d("Heartbeat", "Pong received from " + remote);
-                        } else if (text.startsWith(ProfileManager.PROFILE_PREFIX)) {
-                            ProfileManager.PeerProfile profile = ProfileManager.parseIncomingProfile(
-                                    text.substring(ProfileManager.PROFILE_PREFIX.length()));
-                            if (profile != null) {
-                                ProfileManager.savePeerProfile(remote, profile.username,
-                                        profile.walletAddress, profile.deviceId,
-                                        profile.strongBox, profile.frame, profile.avatar);
-                                handleProfile(remote, profile);
-                            }
-                        } else if (text.startsWith(PexManager.PEX_PREFIX)) {
-                            PexManager.PexResult pex = pexManager.handlePexMessage(
-                                    appContext, remote,
-                                    text.substring(PexManager.PEX_PREFIX.length()),
-                                    response -> sendMessage(remote, response));
-                            for (String peer : pex.announcedPeers) {
-                                notifyPeerDiscovered(peer);
-                                rememberPexPeerAddressing(peer);
-                                sendPexListQuery(peer);
-                            }
-                            if (pex.changed) {
-                                connectKnownPeers();
-                            }
-                        } else if (text.startsWith(SEARCH_REQUEST_PREFIX)) {
-                            handleSearchRequest(remote,
-                                    text.substring(SEARCH_REQUEST_PREFIX.length()));
-                        } else if (text.startsWith(SEARCH_RESPONSE_PREFIX)) {
-                            handleSearchResponse(text.substring(SEARCH_RESPONSE_PREFIX.length()));
-                        } else if (text.startsWith(CHAT_MSG_PREFIX)) {
-                            handleChatMessage(remote,
-                                    text.substring(CHAT_MSG_PREFIX.length()));
-                        } else if (text.startsWith(TYPING_START_PREFIX)) {
-                            notifyTypingStart(remote);
-                        } else if (text.startsWith(TYPING_STOP_PREFIX)) {
-                            notifyTypingStop(remote);
-                        } else if (text.startsWith(READ_RECEIPT_PREFIX)) {
-                            handleReadReceipt(remote,
-                                    text.substring(READ_RECEIPT_PREFIX.length()));
-                        } else if (text.startsWith(TransferManager.TRANSFER_PREFIX)) {
-                            TransferManager.handleIncomingTransfer(appContext, remote,
-                                    text.substring(TransferManager.TRANSFER_PREFIX.length()));
-                        } else if (text.startsWith(MARKET_ITEM_PREFIX)) {
-                            handleIncomingMarketItem(remote,
-                                    text.substring(MARKET_ITEM_PREFIX.length()));
-                        } else if (text.startsWith(MARKET_MAKER_REQ_PREFIX)) {
-                            handleIncomingMarketMakerRequest(remote,
-                                    text.substring(MARKET_MAKER_REQ_PREFIX.length()));
-                        } else if (text.startsWith(P2P_DISPUTE_VOTE_PREFIX)) {
-                            handleIncomingDisputeVote(remote,
-                                    text.substring(P2P_DISPUTE_VOTE_PREFIX.length()));
-                        } else if (text.startsWith(P2P_DISPUTE_STATUS_PREFIX)) {
-                            handleIncomingDisputeStatus(remote,
-                                    text.substring(P2P_DISPUTE_STATUS_PREFIX.length()));
-                        } else if (text.startsWith(P2P_DISPUTE_PREFIX)) {
-                            handleIncomingDispute(remote,
-                                    text.substring(P2P_DISPUTE_PREFIX.length()));
-                        } else if (text.startsWith(P2P_EXCHANGE_REQUEST_PREFIX)) {
-                            handleIncomingExchangeRequest(remote,
-                                    text.substring(P2P_EXCHANGE_REQUEST_PREFIX.length()));
-                        } else if (text.startsWith(P2P_EXCHANGE_ORDER_STATUS_PREFIX)) {
-                            handleIncomingExchangeOrderStatus(remote,
-                                    text.substring(P2P_EXCHANGE_ORDER_STATUS_PREFIX.length()));
-                        } else if (text.startsWith(
-                                ExchangeNetworkManager.P2P_ORDER_STATUS_PREFIX)) {
-                            handleIncomingExchangeOrderStatus(remote,
-                                    text.substring(ExchangeNetworkManager
-                                            .P2P_ORDER_STATUS_PREFIX.length()));
-                        } else if (text.startsWith(P2P_ORDER_PREFIX)) {
-                            handleIncomingExchangeOrder(remote,
-                                    text.substring(P2P_ORDER_PREFIX.length()));
-                        } else if (text.startsWith(P2P_EXCHANGE_ORDER_PREFIX)) {
-                            handleIncomingExchangeOrder(remote,
-                                    text.substring(P2P_EXCHANGE_ORDER_PREFIX.length()));
-                        } else if (text.startsWith(P2P_EXCHANGE_STATUS_PREFIX)) {
-                            handleIncomingExchangeStatus(remote,
-                                    text.substring(P2P_EXCHANGE_STATUS_PREFIX.length()));
-                        } else if (text.startsWith(P2P_EXCHANGE_REMOVE_PREFIX)) {
-                            handleIncomingExchangeRemove(remote,
-                                    text.substring(P2P_EXCHANGE_REMOVE_PREFIX.length()));
-                        } else if (text.startsWith(P2P_EXCHANGE_PREFIX)) {
-                            handleIncomingExchangeOffer(remote,
-                                    text.substring(P2P_EXCHANGE_PREFIX.length()));
-                        } else if (text.startsWith(PRICE_UPDATE_PREFIX)) {
-                            handleIncomingPriceUpdate(remote,
-                                    text.substring(PRICE_UPDATE_PREFIX.length()));
-                        } else if (text.startsWith(GET_BLOCK_REQ_PREFIX)) {
-                            blockManager.handleBlockRequest(remote,
-                                    text.substring(GET_BLOCK_REQ_PREFIX.length()),
-                                    payload -> sendMessage(remote, payload),
-                                    this::log);
-                        } else if (text.startsWith(BlockManager.BLOCK_RESP_PREFIX)) {
-                            handleBlockResponse(remote,
-                                    text.substring(BlockManager.BLOCK_RESP_PREFIX.length()));
-                        } else if (chainSyncManager != null
-                                && text.startsWith(ChainSyncManager.GET_CHAIN_REQ_PREFIX)) {
-                            chainSyncManager.handleChainRequest(remote,
-                                    text.substring(ChainSyncManager.GET_CHAIN_REQ_PREFIX.length()),
-                                    payload -> sendMessage(remote, payload));
-                        } else if (chainSyncManager != null
-                                && text.startsWith(ChainSyncManager.CHAIN_RESP_PREFIX)) {
-                            String chainPayload =
-                                    text.substring(ChainSyncManager.CHAIN_RESP_PREFIX.length());
-                            int parsedRemoteHeight = 0;
-                            String parsedRemoteLastHash = "";
-                            try {
-                                JSONObject response = new JSONObject(chainPayload);
-                                parsedRemoteHeight = response.optInt("height", 0);
-                                parsedRemoteLastHash = response.optString("lastHash", "");
-                            } catch (Throwable ignored) {
-                                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
-                                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
-                            }
-                            final int remoteHeight = parsedRemoteHeight;
-                            final String remoteLastHash = parsedRemoteLastHash;
-                            chainSyncManager.handleChainResponse(remote, chainPayload,
-                                    blocks -> {
-                                        List<String> jsons = new ArrayList<>();
-                                        for (ChainSyncManager.Block block : blocks) {
-                                            jsons.add(block.json);
-                                        }
-                                        notifyChainSync(remote, remoteHeight,
-                                                remoteLastHash, jsons);
-                                    });
-                        } else if (text.startsWith(NEWS_BROADCAST_PREFIX)) {
-                            handleIncomingNews(remote,
-                                    text.substring(NEWS_BROADCAST_PREFIX.length()));
-                        } else if (BlockManager.isBlockJson(text)) {
-                            blockManager.handleIncomingBlock(remote, text);
-                        } else {
-                            if (TransferManager.isTechnicalTransferPayload(text)) {
-                                Log.i(TAG, "Iroh: routing raw transfer payload from "
-                                        + remote + " to TransferManager");
-                                TransferManager.handleIncomingTransfer(
-                                        appContext, remote, text);
-                                continue;
-                            }
-                            if (firstIncomingMessageTimingLogged.compareAndSet(false, true)) {
-                                IrohLogUtils.timing("first message received: peer=" + remote
-                                        + ", bytes=" + text.length());
-                            }
-                            notifyMessage(remote, text);
-                        }
-                    }
+                    new IrohMessageRouter(this, pexManager, blockManager,
+                            chainSyncManager, appContext, remote, text).routeMessage();
                 } finally {
                     bi.close();
                 }
@@ -1358,7 +1205,7 @@ public class IrohNode {
         }
     }
 
-    private void handleChatMessage(String from, String payload) {
+    void handleChatMessage(String from, String payload) {
         String messageId = "";
         String text = payload == null ? "" : payload;
         long replyToId = 0;
@@ -1438,7 +1285,7 @@ public class IrohNode {
     }
 
     /** Обработка read receipt: собеседник прочитал наши сообщения до момента upTo. */
-    private void handleReadReceipt(String from, String payload) {
+    void handleReadReceipt(String from, String payload) {
         long upTo = 0L;
         try {
             JSONObject body = new JSONObject(payload == null ? "" : payload);
@@ -1493,7 +1340,7 @@ public class IrohNode {
         return true;
     }
 
-    private void notifyTypingStart(String from) {
+    void notifyTypingStart(String from) {
         OnTypingListener l = typingListener;
         if (l == null) {
             return;
@@ -1505,7 +1352,7 @@ public class IrohNode {
         }
     }
 
-    private void notifyTypingStop(String from) {
+    void notifyTypingStop(String from) {
         OnTypingListener l = typingListener;
         if (l == null) {
             return;
@@ -1517,17 +1364,17 @@ public class IrohNode {
         }
     }
 
-    private void notifyMessage(String from, String text) {
+    void notifyMessage(String from, String text) {
         notifyMessage(from, text, 0, "", "", System.currentTimeMillis());
     }
 
-    private void notifyMessage(String from, String text, long replyToId,
+    void notifyMessage(String from, String text, long replyToId,
                                String replyPreview) {
         notifyMessage(from, text, replyToId, replyPreview, "",
                 System.currentTimeMillis());
     }
 
-    private void notifyMessage(String from, String text, long replyToId,
+    void notifyMessage(String from, String text, long replyToId,
                                String replyPreview, String messageId, long timestamp) {
         String peer = from == null ? "" : from;
         String content = text == null ? "" : text;
@@ -1846,7 +1693,7 @@ public class IrohNode {
         rememberPeerAddressing(peer, "Radar");
     }
 
-    private void rememberPexPeerAddressing(String peer) {
+    void rememberPexPeerAddressing(String peer) {
         rememberPeerAddressing(peer, "PEX");
     }
 
@@ -2118,7 +1965,7 @@ public class IrohNode {
     }
 
     /** Пир просит найти контакт по нику: ищем локально и отвечаем, если нашли. */
-    private void handleSearchRequest(String from, String payload) {
+    void handleSearchRequest(String from, String payload) {
         try {
             JSONObject request = new JSONObject(payload);
             String query = normalizeUsername(request.optString("query", ""));
@@ -2152,7 +1999,7 @@ public class IrohNode {
     }
 
     /** Пир ответил на глобальный поиск: сохраняем контакт и уведомляем UI. */
-    private void handleSearchResponse(String payload) {
+    void handleSearchResponse(String payload) {
         try {
             JSONObject response = new JSONObject(payload);
             String query = normalizeSearchQuery(response.optString("query", ""));
@@ -2208,7 +2055,7 @@ public class IrohNode {
      * Обрабатывает профиль пира. Одинаковый device_id у разных Endpoint ID
      * (или совпадение с нашим) помечается как подозрительный, но не блокируется.
      */
-    private void handleProfile(String remote, ProfileManager.PeerProfile profile) {
+    void handleProfile(String remote, ProfileManager.PeerProfile profile) {
         try {
             String claimedEndpoint = profile.endpointId;
             if (!claimedEndpoint.isEmpty() && !claimedEndpoint.equals(remote)) {
@@ -2464,7 +2311,7 @@ public class IrohNode {
         IrohLogUtils.timing("relay configured: " + relayUrl);
     }
 
-    private void connectKnownPeers() {
+    void connectKnownPeers() {
         if (!started.get() || endpoint == null) {
             return;
         }
@@ -3000,7 +2847,7 @@ public class IrohNode {
         }
     }
 
-    private void notePongReceived(String peer) {
+    void notePongReceived(String peer) {
         if (peer == null || peer.trim().isEmpty()) {
             return;
         }
@@ -3163,7 +3010,7 @@ public class IrohNode {
         return cached.json;
     }
 
-    private void handleBlockResponse(String from, String payload) {
+    void handleBlockResponse(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3228,7 +3075,7 @@ public class IrohNode {
         }
     }
 
-    private void notifyPeerDiscovered(String peerEndpointId) {
+    void notifyPeerDiscovered(String peerEndpointId) {
         for (OnPeerDiscoveredListener l : peerDiscoveredListeners) {
             try {
                 l.onPeerDiscovered(peerEndpointId);
@@ -3248,7 +3095,7 @@ public class IrohNode {
         }
     }
 
-    private void notifyChainSync(String from, int remoteHeight, String remoteLastHash,
+    void notifyChainSync(String from, int remoteHeight, String remoteLastHash,
                                  List<String> blockJsons) {
         for (OnChainSyncListener l : chainSyncListeners) {
             try {
@@ -3599,7 +3446,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingNews(String from, String payload) {
+    void handleIncomingNews(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3628,7 +3475,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingMarketItem(String from, String payload) {
+    void handleIncomingMarketItem(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3642,7 +3489,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingMarketMakerRequest(String from, String payload) {
+    void handleIncomingMarketMakerRequest(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null || isSelfEndpoint(from)) {
             return;
@@ -3844,7 +3691,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingDispute(String from, String payload) {
+    void handleIncomingDispute(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3856,7 +3703,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingDisputeVote(String from, String payload) {
+    void handleIncomingDisputeVote(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3868,7 +3715,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingDisputeStatus(String from, String payload) {
+    void handleIncomingDisputeStatus(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3880,7 +3727,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingExchangeOffer(String from, String payload) {
+    void handleIncomingExchangeOffer(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3894,7 +3741,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingExchangeRequest(String from, String payload) {
+    void handleIncomingExchangeRequest(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3908,7 +3755,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingExchangeStatus(String from, String payload) {
+    void handleIncomingExchangeStatus(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null || isSelfEndpoint(from)) {
             return;
@@ -3920,7 +3767,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingExchangeOrder(String from, String payload) {
+    void handleIncomingExchangeOrder(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3938,7 +3785,7 @@ public class IrohNode {
     private static final java.util.List<String> PRICE_UPDATE_SIGN_FIELDS =
             java.util.Arrays.asList("type", "tradeId", "price", "amount", "currency", "timestamp", "deviceId");
 
-    private void handleIncomingPriceUpdate(String from, String payload) {
+    void handleIncomingPriceUpdate(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null || isSelfEndpoint(from)) {
             return;
@@ -3970,7 +3817,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingExchangeOrderStatus(String from, String payload) {
+    void handleIncomingExchangeOrderStatus(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -3984,7 +3831,7 @@ public class IrohNode {
         }
     }
 
-    private void handleIncomingExchangeRemove(String from, String payload) {
+    void handleIncomingExchangeRemove(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -5309,7 +5156,7 @@ public class IrohNode {
         }
     }
 
-    private void log(String msg) {
+    void log(String msg) {
         Log.d(TAG, msg);
         Listener l = listener;
         if (l != null) {
