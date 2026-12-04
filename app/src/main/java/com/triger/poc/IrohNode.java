@@ -117,6 +117,12 @@ public class IrohNode {
         void onMessage(String fromEndpointId, String text);
     }
 
+    /** Подробное событие входящего сообщения для ChatManager. */
+    public interface OnChatMessageListener {
+        void onChatMessage(String fromEndpointId, String text, long replyToId,
+                           String replyPreview, String msgId, long timestamp);
+    }
+
     public interface OnTypingListener {
         void onTypingStart(String fromEndpointId);
 
@@ -305,6 +311,7 @@ public class IrohNode {
 
     private Listener listener;
     private volatile OnMessageListener messageListener;
+    private volatile OnChatMessageListener chatMessageListener;
     private volatile OnTypingListener typingListener;
     private volatile OnReadReceiptListener readReceiptListener;
     private final CopyOnWriteArrayList<OnChainSyncListener> chainSyncListeners = new CopyOnWriteArrayList<>();
@@ -484,6 +491,10 @@ public class IrohNode {
 
     public void setOnMessageListener(OnMessageListener l) {
         this.messageListener = l;
+    }
+
+    public void setOnChatMessageListener(OnChatMessageListener l) {
+        this.chatMessageListener = l;
     }
 
     public void setOnTypingListener(OnTypingListener l) {
@@ -1372,7 +1383,8 @@ public class IrohNode {
             return;
         }
         if (!text.isEmpty()) {
-            notifyMessage(from, text, replyToId, replyPreview);
+            notifyMessage(from, text, replyToId, replyPreview, messageId,
+                    System.currentTimeMillis());
         }
     }
 
@@ -1486,11 +1498,17 @@ public class IrohNode {
     }
 
     private void notifyMessage(String from, String text) {
-        notifyMessage(from, text, 0, "");
+        notifyMessage(from, text, 0, "", "", System.currentTimeMillis());
     }
 
     private void notifyMessage(String from, String text, long replyToId,
                                String replyPreview) {
+        notifyMessage(from, text, replyToId, replyPreview, "",
+                System.currentTimeMillis());
+    }
+
+    private void notifyMessage(String from, String text, long replyToId,
+                               String replyPreview, String messageId, long timestamp) {
         String peer = from == null ? "" : from;
         String content = text == null ? "" : text;
         if (TransferManager.isTechnicalTransferPayload(content)) {
@@ -1502,13 +1520,23 @@ public class IrohNode {
             Log.d("Heartbeat", "Heartbeat packet suppressed from chat");
             return;
         }
-        if (ChatActivity.isTechnicalChatText(content)) {
+        if (ChatManager.isTechnicalChatText(content)) {
             Log.i(TAG, "Iroh: technical chain payload suppressed from chat");
             return;
         }
         Log.i(TAG, "Msg received: from=" + peer + ", len="
                 + (content == null ? 0 : content.length())
                 + ", time=" + System.currentTimeMillis());
+        OnChatMessageListener detailed = chatMessageListener;
+        if (detailed != null) {
+            try {
+                detailed.onChatMessage(peer, content, replyToId, replyPreview,
+                        messageId, timestamp);
+                return;
+            } catch (Throwable t) {
+                Log.w(TAG, "Iroh: detailed chat listener failed", t);
+            }
+        }
         if (appContext != null) {
             try {
                 ChatDatabase.getInstance(appContext)

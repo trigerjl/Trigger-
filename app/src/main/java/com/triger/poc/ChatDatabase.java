@@ -233,6 +233,12 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                 replyToId, replyPreview, TYPE_TEXT, "");
     }
 
+    public long saveIncomingMessage(String peerId, String senderId, String text,
+                                    long replyToId, String replyPreview, long timestamp) {
+        return insertAt(peerId, senderId, text, false, STATUS_DELIVERED,
+                replyToId, replyPreview, TYPE_TEXT, "", timestamp);
+    }
+
     /** Сохраняет входящее голосовое сообщение как непрочитанное. */
     public long saveIncomingAudioMessage(String peerId, String senderId, String audioPath,
                                          long replyToId, String replyPreview) {
@@ -243,14 +249,21 @@ public final class ChatDatabase extends SQLiteOpenHelper {
     private long insert(String peerId, String senderId, String text, boolean read,
                         int status, long replyToId, String replyPreview,
                         String messageType, String audioPath) {
-        if (TYPE_TEXT.equals(messageType) && ChatActivity.isTechnicalChatText(text)) {
+        return insertAt(peerId, senderId, text, read, status, replyToId,
+                replyPreview, messageType, audioPath, System.currentTimeMillis());
+    }
+
+    private long insertAt(String peerId, String senderId, String text, boolean read,
+                          int status, long replyToId, String replyPreview,
+                          String messageType, String audioPath, long timestamp) {
+        if (TYPE_TEXT.equals(messageType) && ChatManager.isTechnicalChatText(text)) {
             return -1L;
         }
         ContentValues values = new ContentValues();
         values.put(COL_PEER_ID, peerId == null ? "" : peerId);
         values.put(COL_SENDER_ID, senderId == null ? "" : senderId);
         values.put(COL_TEXT, text == null ? "" : text);
-        values.put(COL_TIMESTAMP, System.currentTimeMillis());
+        values.put(COL_TIMESTAMP, timestamp > 0L ? timestamp : System.currentTimeMillis());
         values.put(COL_IS_READ, read ? 1 : 0);
         values.put(COL_STATUS, status);
         values.put(COL_REPLY_TO_ID, Math.max(replyToId, 0));
@@ -379,7 +392,7 @@ public final class ChatDatabase extends SQLiteOpenHelper {
             if (messages != null) {
                 for (Message message : messages) {
                     if (message == null || (!message.isAudio()
-                            && ChatActivity.isTechnicalChatText(message.text))) {
+                            && ChatManager.isTechnicalChatText(message.text))) {
                         continue;
                     }
                     ContentValues values = new ContentValues();
@@ -427,7 +440,7 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                 where, args, null, null, order, "20")) {
             while (cursor.moveToNext()) {
                 Message message = rowToMessage(cursor);
-                if (!message.isAudio() && ChatActivity.isTechnicalChatText(message.text)) {
+                if (!message.isAudio() && ChatManager.isTechnicalChatText(message.text)) {
                     continue;
                 }
                 return message;

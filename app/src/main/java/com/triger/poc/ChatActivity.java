@@ -13,13 +13,10 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.media.MediaPlayer;
-import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.text.Editable;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -30,7 +27,6 @@ import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.UnderlineSpan;
-import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -68,38 +64,16 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class ChatActivity extends AppCompatActivity {
+public class ChatActivity extends AppCompatActivity implements ChatManager.OnMessageListener {
 
     private static final String TAG = "ChatActivity";
     private static final String PREF_HAS_SEEN_SWIPE_HINT = "has_seen_swipe_hint";
     private static final String KEY_DRAFT_PREFIX = "draft_";
     private static final int SEARCH_RESULT_LIMIT = 50;
     private static final int REQUEST_MIC_PERMISSION = 1203;
-    private static final long MIN_VOICE_DURATION_MS = 1000L;
-    private static final long MAX_VOICE_DURATION_MS = 60_000L;
-    private static final long TYPING_SEND_INTERVAL_MS = 1000L;
     private static final long TYPING_TIMEOUT_MS = 3000L;
     private static final Pattern WALLET_ADDRESS_PATTERN =
             Pattern.compile("(?i)0x[a-f0-9]{40}");
-
-    /** Технические сетевые сообщения, которые не должны попадать в чат. */
-    public static boolean isTechnicalChatText(String text) {
-        if (TextUtils.isEmpty(text)) {
-            return false;
-        }
-        if (TransferManager.isTechnicalTransferPayload(text)) {
-            return true;
-        }
-        String value = text.trim();
-        return value.contains("REQUEST_CHAIN")
-                || value.contains("GET_LAST_BLOCK")
-                || value.contains("__triger_chain_req__")
-                || value.contains("__triger_chain_resp__")
-                || value.contains("__triger_ping__")
-                || value.contains("__triger_pong__")
-                || value.equalsIgnoreCase("PING")
-                || value.equalsIgnoreCase("PONG");
-    }
 
     private interface AddressClickListener {
         void onAddressClick(String address);
@@ -138,6 +112,7 @@ public class ChatActivity extends AppCompatActivity {
     private ChatMessage replyingTo;
     private MessageAdapter adapter;
     private ChatDatabase chatDatabase;
+    private ChatManager chatManager;
     private TextView titleView;
     private TextView peerLabelView;
     private ImageView ivChatAvatar;
@@ -158,15 +133,7 @@ public class ChatActivity extends AppCompatActivity {
     private final Handler profileHandler = new Handler(Looper.getMainLooper());
     private final Handler typingHandler = new Handler(Looper.getMainLooper());
     private boolean peerTyping;
-    private boolean typingReported;
-    private long lastTypingSentAt;
     private ImageButton btnMic;
-    private MediaRecorder voiceRecorder;
-    private String voiceRecordingPath;
-    private long voiceRecordingStartedAt;
-    private MediaPlayer audioPlayer;
-    private ChatMessage playingMessage;
-    private long lastReadReceiptAt;
     private final Runnable clearPeerTyping = () -> {
         peerTyping = false;
         updateTitle();
@@ -221,6 +188,8 @@ public class ChatActivity extends AppCompatActivity {
         View btnSend = findViewById(R.id.btn_chat_send);
 
         chatDatabase = ChatDatabase.getInstance(this);
+        chatManager = new ChatManager(this, peerId);
+        chatManager.setListener(this);
         adapter = new MessageAdapter(peerId, ownAvatar, loadHistory(peerId),
                 this::showAddressActions, this::scrollToQuoteTarget, this::showMessageActions,
                 this::onAudioPlayClick);
@@ -278,20 +247,8 @@ public class ChatActivity extends AppCompatActivity {
         irohNode.startDiscovery();
         irohNode.connectKnownPeersForChat();
         irohNode.connectPeerForChat(peerId);
-        irohNode.setOnMessageListener(this::onIncomingMessage);
-        irohNode.setOnReadReceiptListener(this::onPeerReadReceipt);
+        chatManager.attach();
         irohNode.addOnProfileListener(profileListener);
-        irohNode.setOnTypingListener(new IrohNode.OnTypingListener() {
-            @Override
-            public void onTypingStart(String fromEndpointId) {
-                onPeerTypingStart(fromEndpointId);
-            }
-
-            @Override
-            public void onTypingStop(String fromEndpointId) {
-                onPeerTypingStop(fromEndpointId);
-            }
-        });
         Log.i(TAG, "Chat opened: peerId=" + peerId + ", connected="
                 + irohNode.getConnectedPeers().contains(peerId));
         profileHandler.post(profileRefresh);
@@ -470,25 +427,14 @@ public class ChatActivity extends AppCompatActivity {
     }
 
     private void notifyTypingStarted() {
-        if (TextUtils.isEmpty(peerId)) {
-            return;
+        if (chatManager != null) {
+            chatManager.notifyTypingStarted();
         }
-        long now = SystemClock.elapsedRealtime();
-        if (typingReported && now - lastTypingSentAt < TYPING_SEND_INTERVAL_MS) {
-            return;
-        }
-        typingReported = true;
-        lastTypingSentAt = now;
-        irohNode.sendTypingStart(peerId);
     }
 
     private void stopTyping() {
-        if (!typingReported) {
-            return;
-        }
-        typingReported = false;
-        if (!TextUtils.isEmpty(peerId)) {
-            irohNode.sendTypingStop(peerId);
+        if (chatManager != null) {
+            chatManager.stopTyping();
         }
     }
 
@@ -717,7 +663,7 @@ public class ChatActivity extends AppCompatActivity {
         }
         List<ChatDatabase.Message> found = new ArrayList<>();
         for (ChatDatabase.Message message : chatDatabase.searchMessages(peerId, query.trim())) {
-            if (message != null && !message.isAudio() && isTechnicalChatText(message.text)) {
+            if (message != null && !message.isAudio() && ChatManager.isTechnicalChatText(message.text)) {
                 continue;
             }
             found.add(message);
@@ -793,7 +739,7 @@ public class ChatActivity extends AppCompatActivity {
             return history;
         }
         for (ChatDatabase.Message message : chatDatabase.getMessages(chatPeerId)) {
-            if (!message.isAudio() && isTechnicalChatText(message.text)) {
+            if (!message.isAudio() && ChatManager.isTechnicalChatText(message.text)) {
                 continue;
             }
             history.add(new ChatMessage(message.id, message.peerId,
@@ -834,7 +780,7 @@ public class ChatActivity extends AppCompatActivity {
                 lineFormat.format(new Date())));
         List<ChatDatabase.Message> messages = chatDatabase.getMessages(peerId);
         for (ChatDatabase.Message message : messages) {
-            if (!message.isAudio() && isTechnicalChatText(message.text)) {
+            if (!message.isAudio() && ChatManager.isTechnicalChatText(message.text)) {
                 continue;
             }
             String text = message.isAudio()
@@ -899,8 +845,10 @@ public class ChatActivity extends AppCompatActivity {
         stopTyping();
         Log.i(TAG, "User sent: len=" + (text == null ? 0 : text.length())
                 + ", time=" + System.currentTimeMillis());
-        long messageId = chatDatabase.saveMessage(target, ChatDatabase.SENDER_SELF, text,
-                ChatDatabase.STATUS_SENDING, replyToId, replyPreview);
+        long messageId = chatManager.sendTextMessage(text, replyToId, replyPreview);
+        if (messageId < 0) {
+            return;
+        }
         ChatMessage message = new ChatMessage(messageId, target, text, true,
                 System.currentTimeMillis(), ChatMessage.STATUS_SENDING,
                 replyToId, replyPreview, ChatDatabase.TYPE_TEXT, "");
@@ -909,23 +857,6 @@ public class ChatActivity extends AppCompatActivity {
         clearDraft();
         clearReply();
         scrollToBottom();
-        irohNode.sendMessage(target, text, replyToId, replyPreview, new IrohNode.SendCallback() {
-            @Override
-            public void onSent(String endpointId) {
-                runOnUiThread(() -> {
-                    chatDatabase.updateMessageStatus(messageId, ChatDatabase.STATUS_DELIVERED);
-                    adapter.updateStatus(message, ChatMessage.STATUS_DELIVERED);
-                });
-            }
-
-            @Override
-            public void onError(String endpointId, String error) {
-                runOnUiThread(() -> {
-                    chatDatabase.updateMessageStatus(messageId, ChatDatabase.STATUS_FAILED);
-                    adapter.updateStatus(message, ChatMessage.STATUS_FAILED);
-                });
-            }
-        });
     }
 
     // ---------- Голосовые сообщения ----------
@@ -934,8 +865,8 @@ public class ChatActivity extends AppCompatActivity {
         if (isFinishing() || isDestroyed()) {
             return;
         }
-        if (voiceRecorder != null) {
-            stopVoiceRecordingAndSend();
+        if (chatManager != null && chatManager.isRecording()) {
+            chatManager.stopVoiceRecordingAndSend();
             return;
         }
         if (TextUtils.isEmpty(peerId)) {
@@ -967,139 +898,13 @@ public class ChatActivity extends AppCompatActivity {
     }
 
     private void startVoiceRecording() {
-        File dir = new File(getExternalFilesDir(null), "voice");
-        if (!dir.exists() && !dir.mkdirs()) {
-            Log.w(TAG, "failed to create voice directory");
-            return;
-        }
-        File file = new File(dir, "voice_" + System.currentTimeMillis() + ".aac");
-        MediaRecorder recorder = new MediaRecorder();
-        try {
-            recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
-            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            recorder.setAudioSamplingRate(44100);
-            recorder.setAudioEncodingBitRate(24000);
-            recorder.setAudioChannels(1);
-            recorder.setOutputFile(file.getAbsolutePath());
-            recorder.setMaxDuration((int) MAX_VOICE_DURATION_MS);
-            recorder.setOnInfoListener((mr, what, extra) -> {
-                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
-                    runOnUiThread(this::stopVoiceRecordingAndSend);
-                }
-            });
-            recorder.prepare();
-            recorder.start();
-            voiceRecorder = recorder;
-            voiceRecordingPath = file.getAbsolutePath();
-            voiceRecordingStartedAt = SystemClock.elapsedRealtime();
-            updateMicButton(true);
-        } catch (Throwable t) {
-            Log.w(TAG, "failed to start voice recording", t);
-            releaseRecorder(recorder);
-            deleteQuietly(file);
-            Toast.makeText(this, R.string.chat_mic_permission_denied,
-                    Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void stopVoiceRecordingAndSend() {
-        MediaRecorder recorder = voiceRecorder;
-        voiceRecorder = null;
-        updateMicButton(false);
-        String path = voiceRecordingPath;
-        voiceRecordingPath = null;
-        if (recorder == null) {
-            return;
-        }
-        long duration = SystemClock.elapsedRealtime() - voiceRecordingStartedAt;
-        try {
-            recorder.stop();
-        } catch (Throwable t) {
-            Log.w(TAG, "voice recorder stop failed", t);
-        }
-        releaseRecorder(recorder);
-        if (duration < MIN_VOICE_DURATION_MS) {
-            deleteQuietly(path == null ? null : new File(path));
-            Toast.makeText(this, R.string.chat_voice_too_short, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        sendVoiceMessage(path);
-    }
-
-    private void sendVoiceMessage(String path) {
-        if (TextUtils.isEmpty(path)) {
-            return;
-        }
-        if (TextUtils.isEmpty(peerId)) {
-            Toast.makeText(this, R.string.toast_no_peer_selected, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        byte[] audio;
-        try {
-            audio = Files.readAllBytes(new File(path).toPath());
-        } catch (Throwable t) {
-            Log.w(TAG, "failed to read voice recording", t);
-            Toast.makeText(this, R.string.chat_voice_too_short, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (audio.length == 0) {
-            Toast.makeText(this, R.string.chat_voice_too_short, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        final String target = peerId;
-        final String base64 = Base64.encodeToString(audio, Base64.NO_WRAP);
         ChatMessage replyTarget = replyingTo;
         long replyToId = replyTarget == null ? 0 : replyTarget.dbId;
         String replyPreview = replyTarget == null ? "" : replyTarget.text;
-        stopTyping();
-        long messageId = chatDatabase.saveAudioMessage(target, ChatDatabase.SENDER_SELF,
-                path, ChatDatabase.STATUS_SENDING, replyToId, replyPreview);
-        ChatMessage message = new ChatMessage(messageId, target, "", true,
-                System.currentTimeMillis(), ChatMessage.STATUS_SENDING,
-                replyToId, replyPreview, ChatDatabase.TYPE_AUDIO, path);
-        adapter.add(message);
-        clearReply();
-        scrollToBottom();
-        irohNode.sendAudioMessage(target, base64, replyToId, replyPreview,
-                new IrohNode.SendCallback() {
-                    @Override
-                    public void onSent(String endpointId) {
-                        runOnUiThread(() -> {
-                            chatDatabase.updateMessageStatus(messageId,
-                                    ChatDatabase.STATUS_DELIVERED);
-                            adapter.updateStatus(message, ChatMessage.STATUS_DELIVERED);
-                        });
-                    }
-
-                    @Override
-                    public void onError(String endpointId, String error) {
-                        runOnUiThread(() -> {
-                            chatDatabase.updateMessageStatus(messageId,
-                                    ChatDatabase.STATUS_FAILED);
-                            adapter.updateStatus(message, ChatMessage.STATUS_FAILED);
-                        });
-                    }
-                });
-    }
-
-    private void releaseRecorder(MediaRecorder recorder) {
-        if (recorder == null) {
-            return;
-        }
-        try {
-            recorder.release();
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private void deleteQuietly(File file) {
-        if (file == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(file.toPath());
-        } catch (Throwable ignored) {
+        if (chatManager == null
+                || !chatManager.startVoiceRecording(replyToId, replyPreview)) {
+            Toast.makeText(this, R.string.chat_mic_permission_denied,
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1116,71 +921,35 @@ public class ChatActivity extends AppCompatActivity {
     // ---------- Воспроизведение голосовых ----------
 
     private void onAudioPlayClick(ChatMessage message) {
-        if (message == null || isFinishing()) {
+        if (message == null || isFinishing() || chatManager == null) {
             return;
         }
-        if (audioPlayer != null) {
-            ChatMessage current = playingMessage;
-            stopAudioPlayback();
-            if (current == message) {
-                return;
-            }
-        }
-        if (TextUtils.isEmpty(message.audioPath)
-                || !new File(message.audioPath).exists()) {
-            return;
-        }
-        try {
-            MediaPlayer player = new MediaPlayer();
-            player.setDataSource(message.audioPath);
-            player.setOnCompletionListener(mp -> runOnUiThread(this::stopAudioPlayback));
-            player.setOnPreparedListener(mp -> {
-                try {
-                    mp.start();
-                } catch (Throwable t) {
-                    Log.w(TAG, "voice playback failed", t);
-                    stopAudioPlayback();
-                }
-            });
-            player.setOnErrorListener((mp, what, extra) -> {
-                stopAudioPlayback();
-                return true;
-            });
-            player.prepareAsync();
-            audioPlayer = player;
-            playingMessage = message;
-            if (adapter != null) {
-                adapter.setPlaying(message.dbId);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "voice playback failed", t);
-            stopAudioPlayback();
-        }
+        chatManager.toggleVoicePlayback(message.dbId, message.audioPath);
     }
 
     private void stopAudioPlayback() {
-        ChatMessage message = playingMessage;
-        playingMessage = null;
-        MediaPlayer player = audioPlayer;
-        audioPlayer = null;
-        if (player != null) {
-            try {
-                player.stop();
-            } catch (Throwable ignored) {
-            }
-            try {
-                player.release();
-            } catch (Throwable ignored) {
-            }
-        }
-        if (message != null && adapter != null) {
-            adapter.setPlaying(-1L);
+        if (chatManager != null) {
+            chatManager.stopAudioPlayback();
         }
     }
 
-    // ---------- Read receipts ----------
+    // ---------- ChatManager callbacks ----------
 
-    private void onPeerReadReceipt(String from, long upTo) {
+    @Override
+    public void onMessageStatusChanged(long messageId, int status) {
+        runOnUiThread(() -> {
+            if (adapter == null) {
+                return;
+            }
+            int position = adapter.findPositionByDbId(messageId);
+            if (position >= 0) {
+                adapter.updateStatus(adapter.getItem(position), status);
+            }
+        });
+    }
+
+    @Override
+    public void onReadReceipt(String from, long upTo) {
         String sender = from == null ? "" : from;
         runOnUiThread(() -> {
             if (!active || !sender.equals(peerId)) {
@@ -1190,10 +959,8 @@ public class ChatActivity extends AppCompatActivity {
         });
     }
 
-    private void onIncomingMessage(String from, String text) {
-        if (isTechnicalChatText(text)) {
-            return;
-        }
+    @Override
+    public void onIncomingMessage(String from, String text, String replyPreview) {
         String sender = from == null ? "" : from;
         runOnUiThread(() -> {
             if (!active) {
@@ -1205,8 +972,9 @@ public class ChatActivity extends AppCompatActivity {
                 renderPeerLabel();
                 setHeaderStatus(getString(R.string.chat_status_online));
                 updateAvatar();
-            }
-            if (!TextUtils.isEmpty(sender) && sender.equals(peerId)) {
+                reloadMessages();
+                scrollToBottom();
+            } else if (!TextUtils.isEmpty(sender) && sender.equals(peerId)) {
                 typingHandler.removeCallbacks(clearPeerTyping);
                 peerTyping = false;
                 setHeaderStatus(getString(R.string.chat_status_online));
@@ -1220,6 +988,47 @@ public class ChatActivity extends AppCompatActivity {
         });
     }
 
+    @Override
+    public void onTypingChanged(String from, boolean typing) {
+        if (typing) {
+            onPeerTypingStart(from);
+        } else {
+            onPeerTypingStop(from);
+        }
+    }
+
+    @Override
+    public void onVoiceRecordingChanged(boolean recording) {
+        updateMicButton(recording);
+    }
+
+    @Override
+    public void onVoiceSendResult(long messageId, String audioPath, long replyToId,
+                                  String replyPreview, int result) {
+        runOnUiThread(() -> {
+            if (result != ChatManager.VOICE_RESULT_OK || messageId < 0) {
+                Toast.makeText(this, R.string.chat_voice_too_short,
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ChatMessage message = new ChatMessage(messageId, peerId, "", true,
+                    System.currentTimeMillis(), ChatMessage.STATUS_SENDING,
+                    replyToId, replyPreview, ChatDatabase.TYPE_AUDIO, audioPath);
+            if (adapter != null) {
+                adapter.add(message);
+            }
+            clearReply();
+            scrollToBottom();
+        });
+    }
+
+    @Override
+    public void onAudioPlaybackChanged(long messageId, boolean playing) {
+        if (adapter != null) {
+            adapter.setPlaying(playing ? messageId : -1L);
+        }
+    }
+
     private void reloadMessages() {
         if (adapter == null) {
             return;
@@ -1229,20 +1038,9 @@ public class ChatActivity extends AppCompatActivity {
     }
 
     private void markChatRead() {
-        if (chatDatabase != null) {
-            long unreadAt = chatDatabase.getLastUnreadIncomingTimestamp(peerId);
-            chatDatabase.markMessagesRead(peerId);
-            // Сообщаем собеседнику, что его сообщения прочитаны.
-            if (unreadAt > 0 && unreadAt > lastReadReceiptAt && !TextUtils.isEmpty(peerId)) {
-                lastReadReceiptAt = unreadAt;
-                irohNode.sendReadReceipt(peerId, unreadAt);
-            }
+        if (chatManager != null) {
+            chatManager.markChatRead();
         }
-        try {
-            UnreadCounter.getInstance(this).clear(peerId);
-        } catch (Throwable ignored) {
-        }
-        NotificationHelper.cancelMessageNotification(this, peerId);
     }
 
     private void scrollToBottom() {
@@ -1283,23 +1081,11 @@ public class ChatActivity extends AppCompatActivity {
     protected void onDestroy() {
         stopTyping();
         stopTypingAnimation();
-        if (voiceRecorder != null) {
-            MediaRecorder recorder = voiceRecorder;
-            voiceRecorder = null;
-            try {
-                recorder.stop();
-            } catch (Throwable ignored) {
-            }
-            releaseRecorder(recorder);
-            deleteQuietly(voiceRecordingPath == null ? null : new File(voiceRecordingPath));
-            voiceRecordingPath = null;
-        }
-        stopAudioPlayback();
         profileHandler.removeCallbacksAndMessages(null);
         typingHandler.removeCallbacksAndMessages(null);
-        irohNode.setOnMessageListener(null);
-        irohNode.setOnTypingListener(null);
-        irohNode.setOnReadReceiptListener(null);
+        if (chatManager != null) {
+            chatManager.detach();
+        }
         irohNode.removeOnProfileListener(profileListener);
         super.onDestroy();
     }

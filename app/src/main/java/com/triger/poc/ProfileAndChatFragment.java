@@ -819,7 +819,7 @@ public class ProfileAndChatFragment extends Fragment {
                 String preview;
                 if (last.isAudio()) {
                     preview = getString(R.string.chat_voice_message);
-                } else if (ChatActivity.isTechnicalChatText(last.text)) {
+                } else if (ChatManager.isTechnicalChatText(last.text)) {
                     preview = "";
                 } else {
                     preview = last.text == null ? "" : last.text.trim().replace('\n', ' ');
