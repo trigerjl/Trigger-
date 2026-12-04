@@ -99,6 +99,7 @@ public class NewsItem {
             object.put("timestamp", timestamp);
             object.put("signature", signature);
         } catch (Throwable ignored) {
+            android.util.Log.e("NewsItem", "Ignored exception in NewsItem", ignored);
         }
         return object;
     }

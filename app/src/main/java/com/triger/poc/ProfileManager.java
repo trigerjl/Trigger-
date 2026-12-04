@@ -192,6 +192,7 @@ public final class ProfileManager {
             try {
                 strongBox = DeviceIdentity.isStrongBoxBacked(ctx);
             } catch (Throwable ignored) {
+                android.util.Log.e("ProfileManager", "Ignored exception in ProfileManager", ignored);
             }
             obj.put("strongBox", strongBox);
             String username = localUsername(ctx);
@@ -204,6 +205,7 @@ public final class ProfileManager {
                     obj.put("walletAddress", wallet);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("ProfileManager", "Ignored exception in ProfileManager", ignored);
             }
             try {
                 String frame = CosmeticManager.getEquippedFrame(ctx);
@@ -211,6 +213,7 @@ public final class ProfileManager {
                     obj.put("frame", frame);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("ProfileManager", "Ignored exception in ProfileManager", ignored);
             }
             try {
                 obj.put("avatar", AvatarStore.encodeForProfile(ctx));

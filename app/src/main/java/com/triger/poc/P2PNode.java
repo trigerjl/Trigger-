@@ -616,6 +616,8 @@ public class P2PNode {
             obj.put("type", "CHAIN");
             obj.put("blocks", arr);
         } catch (Exception ignored) {
+            android.util.Log.e("P2PNode", "Ignored exception in P2PNode", ignored);
+            NetworkFileLogger.log("P2PNode", "Ignored exception: " + ignored.getMessage());
         }
         broadcastBlock(obj.toString());
     }
@@ -689,12 +691,16 @@ public class P2PNode {
             try {
                 client.close();
             } catch (Throwable ignored) {
+                android.util.Log.e("P2PNode", "Ignored exception in P2PNode", ignored);
+                NetworkFileLogger.log("P2PNode", "Ignored exception: " + ignored.getMessage());
             }
         }
         for (org.java_websocket.WebSocket conn : connections) {
             try {
                 conn.close();
             } catch (Throwable ignored) {
+                android.util.Log.e("P2PNode", "Ignored exception in P2PNode", ignored);
+                NetworkFileLogger.log("P2PNode", "Ignored exception: " + ignored.getMessage());
             }
         }
         clients.clear();
@@ -706,6 +712,8 @@ public class P2PNode {
         try {
             helloRetryExecutor.shutdownNow();
         } catch (Throwable ignored) {
+            android.util.Log.e("P2PNode", "Ignored exception in P2PNode", ignored);
+            NetworkFileLogger.log("P2PNode", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -803,6 +811,8 @@ public class P2PNode {
                         try {
                             task.get();
                         } catch (Exception ignored) {
+                            android.util.Log.e("P2PNode", "Ignored exception in P2PNode", ignored);
+                            NetworkFileLogger.log("P2PNode", "Ignored exception: " + ignored.getMessage());
                         }
                     }
                     Log.v(TAG, "P2P scan complete: found=" + found.get()
@@ -878,6 +888,8 @@ public class P2PNode {
         try {
             conn.close(1000, "self-connection");
         } catch (Throwable ignored) {
+            android.util.Log.e("P2PNode", "Ignored exception in P2PNode", ignored);
+            NetworkFileLogger.log("P2PNode", "Ignored exception: " + ignored.getMessage());
         }
     }
 

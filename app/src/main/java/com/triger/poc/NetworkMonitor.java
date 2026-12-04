@@ -88,6 +88,7 @@ public final class NetworkMonitor {
             cm.unregisterNetworkCallback(callback);
             Log.i(TAG, "Network: Android callback unregistered");
         } catch (Throwable ignored) {
+            android.util.Log.e("NetworkMonitor", "Ignored exception in NetworkMonitor", ignored);
         }
     }
 

@@ -49,6 +49,7 @@ public class PriceOracle {
             try {
                 listener.onPriceChanged();
             } catch (Throwable ignored) {
+                android.util.Log.e("PriceOracle", "Ignored exception in PriceOracle", ignored);
             }
         }
     }
@@ -128,6 +129,7 @@ public class PriceOracle {
             object.put("deviceId", DeviceIdentity.getOrCreateDeviceId(context));
             MessageAuth.sign(context, object, SIGN_FIELDS);
         } catch (Throwable ignored) {
+            android.util.Log.e("PriceOracle", "Ignored exception in PriceOracle", ignored);
         }
         return object;
     }
@@ -367,6 +369,7 @@ public class PriceOracle {
                 }
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("PriceOracle", "Ignored exception in PriceOracle", ignored);
         }
         return currency == null ? trades : filterCurrency(trades,
                 normalizeCurrency(currency));
@@ -419,6 +422,7 @@ public class PriceOracle {
                 object.put("amount", amount);
                 object.put("currency", currency);
             } catch (Throwable ignored) {
+                android.util.Log.e("PriceOracle", "Ignored exception in PriceOracle", ignored);
             }
             return object;
         }

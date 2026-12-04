@@ -174,6 +174,7 @@ public class ExchangeRequest {
             object.put("timestamp", timestamp);
             object.put("signature", signature);
         } catch (Throwable ignored) {
+            android.util.Log.e("ExchangeRequest", "Ignored exception in ExchangeRequest", ignored);
         }
         return object;
     }

@@ -131,6 +131,7 @@ public class MarketItem {
             object.put("signature", signature);
             object.put("escrow", escrowEnabled);
         } catch (Throwable ignored) {
+            android.util.Log.e("MarketItem", "Ignored exception in MarketItem", ignored);
         }
         return object;
     }

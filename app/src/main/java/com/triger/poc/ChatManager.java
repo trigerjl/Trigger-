@@ -264,6 +264,7 @@ public class ChatManager {
         try {
             recorder.stop();
         } catch (Throwable ignored) {
+            android.util.Log.e("ChatManager", "Ignored exception in ChatManager", ignored);
         }
         releaseRecorder(recorder);
         deleteQuietly(path == null ? null : new File(path));
@@ -312,10 +313,12 @@ public class ChatManager {
             try {
                 player.stop();
             } catch (Throwable ignored) {
+                android.util.Log.e("ChatManager", "Ignored exception in ChatManager", ignored);
             }
             try {
                 player.release();
             } catch (Throwable ignored) {
+                android.util.Log.e("ChatManager", "Ignored exception in ChatManager", ignored);
             }
         }
         if (messageId >= 0L) {
@@ -330,6 +333,7 @@ public class ChatManager {
         try {
             recorder.release();
         } catch (Throwable ignored) {
+            android.util.Log.e("ChatManager", "Ignored exception in ChatManager", ignored);
         }
     }
 
@@ -340,6 +344,7 @@ public class ChatManager {
         try {
             Files.deleteIfExists(file.toPath());
         } catch (Throwable ignored) {
+            android.util.Log.e("ChatManager", "Ignored exception in ChatManager", ignored);
         }
     }
 
@@ -378,6 +383,7 @@ public class ChatManager {
             try {
                 UnreadCounter.getInstance(context).increment(peer);
             } catch (Throwable ignored) {
+                android.util.Log.e("ChatManager", "Ignored exception in ChatManager", ignored);
             }
             NotificationHelper.showMessageNotification(context, peer,
                     irohNode.getPeerDisplayName(peer), text);
@@ -406,6 +412,7 @@ public class ChatManager {
             try {
                 UnreadCounter.getInstance(context).clear(peer);
             } catch (Throwable ignored) {
+                android.util.Log.e("ChatManager", "Ignored exception in ChatManager", ignored);
             }
             NotificationHelper.cancelMessageNotification(context, peer);
         }

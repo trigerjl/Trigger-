@@ -86,6 +86,7 @@ public final class ValidatorManager {
             try {
                 simHash = SimIdentity.getOrCreateSimHash(context);
             } catch (Throwable ignored) {
+                android.util.Log.e("ValidatorManager", "Ignored exception in ValidatorManager", ignored);
             }
             if (simHash == null) {
                 simHash = "";
@@ -499,6 +500,7 @@ public final class ValidatorManager {
                     obj.put("strongbox", entry.strongBox);
                     array.put(obj);
                 } catch (JSONException ignored) {
+                    android.util.Log.e("ValidatorManager", "Ignored exception in ValidatorManager", ignored);
                 }
             }
         }

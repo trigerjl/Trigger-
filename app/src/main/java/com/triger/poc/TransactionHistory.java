@@ -120,6 +120,7 @@ public final class TransactionHistory {
                         obj.put("memo", tx.memo == null ? "" : tx.memo);
                         array.put(obj);
                     } catch (Exception ignored) {
+                        android.util.Log.e("TransactionHistory", "Ignored exception in TransactionHistory", ignored);
                     }
                 }
             }

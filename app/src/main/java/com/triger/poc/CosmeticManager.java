@@ -299,6 +299,7 @@ public final class CosmeticManager {
         try {
             IrohNode.getInstance().broadcastProfile();
         } catch (Throwable ignored) {
+            android.util.Log.e("CosmeticManager", "Ignored exception in CosmeticManager", ignored);
         }
     }
 
@@ -326,6 +327,7 @@ public final class CosmeticManager {
         try {
             IrohNode.getInstance().broadcastProfile();
         } catch (Throwable ignored) {
+            android.util.Log.e("CosmeticManager", "Ignored exception in CosmeticManager", ignored);
         }
     }
 

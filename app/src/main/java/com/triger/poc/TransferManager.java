@@ -382,6 +382,7 @@ public final class TransferManager {
                 BigDecimal fee = new BigDecimal(tx.optString("fee", "0"));
                 total += amount.add(fee).doubleValue();
             } catch (Throwable ignored) {
+                android.util.Log.e("TransferManager", "Ignored exception in TransferManager", ignored);
             }
         }
         return total;
@@ -401,6 +402,7 @@ public final class TransferManager {
         try {
             root.put("transactions", array);
         } catch (Throwable ignored) {
+            android.util.Log.e("TransferManager", "Ignored exception in TransferManager", ignored);
         }
         return root.toString();
     }
@@ -602,6 +604,7 @@ public final class TransferManager {
                 balances.put(to, recipient + amount);
                 result.add(tx);
             } catch (Throwable ignored) {
+                android.util.Log.e("TransferManager", "Ignored exception in TransferManager", ignored);
             }
         }
         return result;
@@ -688,6 +691,7 @@ public final class TransferManager {
                     }
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("TransferManager", "Ignored exception in TransferManager", ignored);
             }
         }
         return ids;
@@ -799,6 +803,7 @@ public final class TransferManager {
             LocalBroadcastManager.getInstance(context.getApplicationContext())
                     .sendBroadcast(new Intent(ACTION_BALANCE_CHANGED));
         } catch (Throwable ignored) {
+            android.util.Log.e("TransferManager", "Ignored exception in TransferManager", ignored);
         }
     }
 }

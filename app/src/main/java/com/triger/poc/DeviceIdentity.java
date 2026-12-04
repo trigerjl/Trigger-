@@ -127,6 +127,7 @@ public final class DeviceIdentity {
                 try {
                     keyStore.deleteEntry(DEVICE_KEY_ALIAS);
                 } catch (Throwable ignored) {
+                    android.util.Log.e("DeviceIdentity", "Ignored exception in DeviceIdentity", ignored);
                 }
             }
         }

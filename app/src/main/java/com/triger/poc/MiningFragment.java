@@ -309,6 +309,7 @@ public class MiningFragment extends Fragment implements MainActivity.Listener {
                     org.json.JSONObject obj = new org.json.JSONObject(b0);
                     firstEvent = obj.optLong("timestamp", 0);
                 } catch (Exception ignored) {
+                    android.util.Log.e("MiningFragment", "Ignored exception in MiningFragment", ignored);
                 }
             }
         }
@@ -389,6 +390,7 @@ public class MiningFragment extends Fragment implements MainActivity.Listener {
                 return true;
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("MiningFragment", "Ignored exception in MiningFragment", ignored);
         }
         try {
             ConnectivityManager cm = (ConnectivityManager) requireContext()
@@ -442,6 +444,7 @@ public class MiningFragment extends Fragment implements MainActivity.Listener {
                 return true;
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("MiningFragment", "Ignored exception in MiningFragment", ignored);
         }
         return false;
     }

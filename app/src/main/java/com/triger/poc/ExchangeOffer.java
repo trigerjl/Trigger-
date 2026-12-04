@@ -168,6 +168,7 @@ public class ExchangeOffer {
             object.put("timestamp", timestamp);
             object.put("signature", signature);
         } catch (Throwable ignored) {
+            android.util.Log.e("ExchangeOffer", "Ignored exception in ExchangeOffer", ignored);
         }
         return object;
     }

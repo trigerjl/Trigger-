@@ -108,6 +108,7 @@ public class LanguageActivity extends AppCompatActivity {
                     "setApplicationLocales", LocaleListCompat.class);
             method.invoke(null, LocaleListCompat.forLanguageTags(code));
         } catch (Throwable ignored) {
+            android.util.Log.e("LanguageActivity", "Ignored exception in LanguageActivity", ignored);
         }
 
         try {
@@ -116,6 +117,7 @@ public class LanguageActivity extends AppCompatActivity {
             configuration.setLocale(locale);
             resources.updateConfiguration(configuration, resources.getDisplayMetrics());
         } catch (Throwable ignored) {
+            android.util.Log.e("LanguageActivity", "Ignored exception in LanguageActivity", ignored);
         }
 
         try {
@@ -124,6 +126,7 @@ public class LanguageActivity extends AppCompatActivity {
             configuration.setLocale(locale);
             resources.updateConfiguration(configuration, resources.getDisplayMetrics());
         } catch (Throwable ignored) {
+            android.util.Log.e("LanguageActivity", "Ignored exception in LanguageActivity", ignored);
         }
     }
 

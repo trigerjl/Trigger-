@@ -165,6 +165,7 @@ public class ReviewManager {
                             now));
                     keys.add(entry.getKey());
                 } catch (Throwable ignored) {
+                    android.util.Log.e("ReviewManager", "Ignored exception in ReviewManager", ignored);
                 }
             }
         }
@@ -203,6 +204,7 @@ public class ReviewManager {
                         next = dueAt;
                     }
                 } catch (Throwable ignored) {
+                    android.util.Log.e("ReviewManager", "Ignored exception in ReviewManager", ignored);
                 }
             }
         }
@@ -225,6 +227,7 @@ public class ReviewManager {
                     result.add(review);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("ReviewManager", "Ignored exception in ReviewManager", ignored);
             }
         }
         result.sort(Comparator.comparingLong((Review review) -> review.timestamp).reversed());
@@ -261,6 +264,7 @@ public class ReviewManager {
                     remove.add(entry.getKey());
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("ReviewManager", "Ignored exception in ReviewManager", ignored);
             }
         }
         if (!remove.isEmpty()) {
@@ -303,6 +307,7 @@ public class ReviewManager {
                 object.put("comment", comment);
                 object.put("timestamp", timestamp);
             } catch (Throwable ignored) {
+                android.util.Log.e("ReviewManager", "Ignored exception in ReviewManager", ignored);
             }
             return object;
         }

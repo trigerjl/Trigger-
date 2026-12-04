@@ -228,6 +228,7 @@ public class DisputeManager {
                 object.put("createdAt", createdAt);
                 object.put("resolvedAt", resolvedAt);
             } catch (Throwable ignored) {
+                android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
             }
             return object;
         }
@@ -487,6 +488,7 @@ public class DisputeManager {
                         result.add(dispute);
                     }
                 } catch (Throwable ignored) {
+                    android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
                 }
             }
         }
@@ -575,6 +577,7 @@ public class DisputeManager {
                     return true;
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
             }
         }
         return false;
@@ -737,6 +740,7 @@ public class DisputeManager {
             MessageAuth.sign(context, json, DISPUTE_SIGN_FIELDS);
             IrohNode.getInstance().broadcastDispute(json);
         } catch (Throwable ignored) {
+            android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
         }
     }
 
@@ -762,6 +766,7 @@ public class DisputeManager {
             MessageAuth.sign(context, object, VOTE_SIGN_FIELDS);
             IrohNode.getInstance().broadcastDisputeVote(object);
         } catch (Throwable ignored) {
+            android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
         }
     }
 
@@ -777,6 +782,7 @@ public class DisputeManager {
             MessageAuth.sign(context, object, STATUS_SIGN_FIELDS);
             IrohNode.getInstance().broadcastDisputeStatus(object);
         } catch (Throwable ignored) {
+            android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
         }
     }
 
@@ -797,6 +803,7 @@ public class DisputeManager {
                 }
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
         }
         ReviewManager reviews = new ReviewManager(context);
         Set<String> users = new LinkedHashSet<>();
@@ -807,6 +814,7 @@ public class DisputeManager {
                 users.add(order.getCounterpartyAddress());
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
         }
         try {
             for (EscrowDeal deal : EscrowManager.getDeals(context)) {
@@ -814,6 +822,7 @@ public class DisputeManager {
                 users.add(deal.getSellerAddress());
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
         }
         for (String user : users) {
             String clean = TransferManager.normalizeAddress(user);
@@ -886,6 +895,7 @@ public class DisputeManager {
                     result.add(dispute);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
             }
         }
         return result;
@@ -942,6 +952,7 @@ public class DisputeManager {
                 }
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
         }
         return result;
     }
@@ -968,6 +979,7 @@ public class DisputeManager {
                     .sendBroadcast(new android.content.Intent(
                             P2PExchangeManager.ACTION_EXCHANGE_CHANGED));
         } catch (Throwable ignored) {
+            android.util.Log.e("DisputeManager", "Ignored exception in DisputeManager", ignored);
         }
     }
 

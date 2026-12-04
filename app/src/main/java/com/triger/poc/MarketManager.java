@@ -128,6 +128,7 @@ public class MarketManager {
                     result.add(item);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("MarketManager", "Ignored exception in MarketManager", ignored);
             }
         }
         result.sort(Comparator.comparingLong(MarketItem::getTimestamp).reversed());

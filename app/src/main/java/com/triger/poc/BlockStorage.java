@@ -288,6 +288,7 @@ public class BlockStorage {
                     return true;
                 }
             } catch (Exception ignored) {
+                android.util.Log.e("BlockStorage", "Ignored exception in BlockStorage", ignored);
             }
         }
         return false;
@@ -359,6 +360,7 @@ public class BlockStorage {
                     spvStorage.saveHeader(header);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("BlockStorage", "Ignored exception in BlockStorage", ignored);
             }
         }
         spvStorage.setLastHeader(last, lastHash);

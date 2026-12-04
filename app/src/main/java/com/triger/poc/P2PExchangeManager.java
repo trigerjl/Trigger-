@@ -284,6 +284,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     result.add(offer);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("P2PExchangeManager", "Ignored exception in P2PExchangeManager", ignored);
             }
         }
         result.sort(Comparator.comparingLong(ExchangeOffer::getTimestamp).reversed());
@@ -463,6 +464,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     result.add(order);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("P2PExchangeManager", "Ignored exception in P2PExchangeManager", ignored);
             }
         }
         result.sort(Comparator.comparingLong(Order::getTimestamp).reversed());
@@ -870,6 +872,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     result.add(request);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("P2PExchangeManager", "Ignored exception in P2PExchangeManager", ignored);
             }
         }
         result.sort(Comparator.comparingLong(ExchangeRequest::getTimestamp).reversed());
@@ -1126,6 +1129,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             object.put("timestamp", System.currentTimeMillis());
             MessageAuth.sign(context, object, REQUEST_STATUS_SIGN_FIELDS);
         } catch (Throwable ignored) {
+            android.util.Log.e("P2PExchangeManager", "Ignored exception in P2PExchangeManager", ignored);
         }
         return object;
     }
@@ -1286,6 +1290,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     .getInstance(context)
                     .sendBroadcast(new android.content.Intent(ACTION_EXCHANGE_CHANGED));
         } catch (Throwable ignored) {
+            android.util.Log.e("P2PExchangeManager", "Ignored exception in P2PExchangeManager", ignored);
         }
     }
 }

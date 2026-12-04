@@ -176,6 +176,7 @@ public final class ChatDatabase extends SQLiteOpenHelper {
             db.insertWithOnConflict(TABLE_PEER_PROFILES, null, values,
                     SQLiteDatabase.CONFLICT_REPLACE);
         } catch (Throwable ignored) {
+            android.util.Log.e("ChatDatabase", "Ignored exception in ChatDatabase", ignored);
         }
     }
 

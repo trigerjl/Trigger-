@@ -384,6 +384,8 @@ public class DebugActivity extends AppCompatActivity {
                 }
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("DebugActivity", "Ignored exception in DebugActivity", ignored);
+            NetworkFileLogger.log("DebugActivity", "Ignored exception: " + ignored.getMessage());
         } finally {
             if (process != null) {
                 process.destroy();
@@ -423,6 +425,8 @@ public class DebugActivity extends AppCompatActivity {
                 }
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("DebugActivity", "Ignored exception in DebugActivity", ignored);
+            NetworkFileLogger.log("DebugActivity", "Ignored exception: " + ignored.getMessage());
         }
         return joinLines(lines);
     }
@@ -445,6 +449,8 @@ public class DebugActivity extends AppCompatActivity {
             try {
                 exported = createChatDatabaseExport();
             } catch (Throwable ignored) {
+                android.util.Log.e("DebugActivity", "Ignored exception in DebugActivity", ignored);
+                NetworkFileLogger.log("DebugActivity", "Ignored exception: " + ignored.getMessage());
             }
             final File result = exported;
             runOnUiThread(() -> {
@@ -468,6 +474,8 @@ public class DebugActivity extends AppCompatActivity {
         try (Cursor cursor = database.rawQuery("PRAGMA wal_checkpoint(FULL)", null)) {
             cursor.moveToFirst();
         } catch (Throwable ignored) {
+            android.util.Log.e("DebugActivity", "Ignored exception in DebugActivity", ignored);
+            NetworkFileLogger.log("DebugActivity", "Ignored exception: " + ignored.getMessage());
         }
 
         File source = new File(database.getPath());

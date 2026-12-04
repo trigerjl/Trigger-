@@ -449,6 +449,8 @@ public class IrohNode {
             try {
                 key.close();
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
         }
 
@@ -732,6 +734,8 @@ public class IrohNode {
                     try {
                         Log.e(TAG, "Stability: connection error = bind returned: " + res);
                     } catch (Exception ignored) {
+                        android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                        NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
                     }
                     return;
                 }
@@ -740,6 +744,8 @@ public class IrohNode {
                 try {
                     Log.e(TAG, "Stability: connection error = " + (t.getMessage() == null ? t.toString() : t.getMessage()));
                 } catch (Exception ignored) {
+                    android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                    NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
                 }
                 return;
             }
@@ -988,6 +994,8 @@ public class IrohNode {
             try {
                 relayHandle.destroy();
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
         }
         WatchHandle networkHandle = nativeNetworkWatchHandle;
@@ -996,6 +1004,8 @@ public class IrohNode {
             try {
                 networkHandle.destroy();
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
         }
         homeRelayCallback = null;
@@ -1067,6 +1077,8 @@ public class IrohNode {
                             Log.e(TAG, "Stability: error = "
                                     + (e.getMessage() == null ? e.toString() : e.getMessage()));
                         } catch (Exception ignored) {
+                            android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                            NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
                         }
                     }
                 }
@@ -1146,6 +1158,8 @@ public class IrohNode {
             try {
                 Log.i(TAG, "Stability: connected to " + remote);
             } catch (Exception ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
             readLoop(conn, remote);
         } catch (Throwable t) {
@@ -1153,6 +1167,8 @@ public class IrohNode {
             try {
                 Log.e(TAG, "Stability: connection error = " + (t.getMessage() == null ? t.toString() : t.getMessage()));
             } catch (Exception ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
         }
     }
@@ -1288,6 +1304,8 @@ public class IrohNode {
                                 parsedRemoteHeight = response.optInt("height", 0);
                                 parsedRemoteLastHash = response.optString("lastHash", "");
                             } catch (Throwable ignored) {
+                                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
                             }
                             final int remoteHeight = parsedRemoteHeight;
                             final String remoteLastHash = parsedRemoteLastHash;
@@ -1331,6 +1349,8 @@ public class IrohNode {
                                 + (t.getMessage() == null ? t.toString() : t.getMessage()));
                         Log.i(TAG, "Stability: disconnected from " + remote);
                     } catch (Exception ignored) {
+                        android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                        NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
                     }
                 }
                 return;
@@ -1547,6 +1567,8 @@ public class IrohNode {
             try {
                 UnreadCounter.getInstance(appContext).increment(peer);
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
             if (!ChatActivity.isActiveFor(peer)) {
                 NotificationHelper.showMessageNotification(
@@ -1576,6 +1598,8 @@ public class IrohNode {
             try {
                 label = appContext.getString(R.string.chat_voice_message);
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
             try {
                 ChatDatabase.getInstance(appContext)
@@ -1586,6 +1610,8 @@ public class IrohNode {
             try {
                 UnreadCounter.getInstance(appContext).increment(peer);
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
             if (!ChatActivity.isActiveFor(peer)) {
                 NotificationHelper.showMessageNotification(
@@ -1868,6 +1894,8 @@ public class IrohNode {
                 int count = IrohIo.discoveredPeerCount(sub);
                 return "Радар: найдено " + count;
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
         }
         return "Радар активен";
@@ -1900,6 +1928,8 @@ public class IrohNode {
             try {
                 sub.stopDiscovery();
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
             safeCloseTopicSubscription(sub);
         }
@@ -1910,6 +1940,8 @@ public class IrohNode {
         try {
             sub.close();
         } catch (Throwable ignored) {
+            android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+            NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -1918,6 +1950,8 @@ public class IrohNode {
         try {
             gn.close();
         } catch (Throwable ignored) {
+            android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+            NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -2292,6 +2326,8 @@ public class IrohNode {
             try {
                 Log.i(TAG, "PEX: endpoint address = " + IrohLogUtils.describeAddr(endpoint.addr()));
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
             if (pexBootstrapScheduled.compareAndSet(false, true)) {
                 pexBootstrapTask = reconnectExec.schedule(() -> {
@@ -2989,6 +3025,8 @@ public class IrohNode {
                     try {
                         old.close();
                     } catch (Throwable ignored) {
+                        android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                        NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
                     }
                 }
                 Log.i(TAG, "Heartbeat: no pong from " + peer + ", reconnecting via relay");
@@ -3056,6 +3094,8 @@ public class IrohNode {
             ctx.unregisterReceiver(receiver);
             Log.i(TAG, "Heartbeat: Doze receiver unregistered");
         } catch (Throwable ignored) {
+            android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+            NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -3242,7 +3282,10 @@ public class IrohNode {
         if (l != null) {
             try {
                 l.onFailed(msg);
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
+            }
         }
     }
 
@@ -3251,7 +3294,10 @@ public class IrohNode {
         if (l != null) {
             try {
                 l.onStarted(id);
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
+            }
         }
     }
 
@@ -3286,7 +3332,10 @@ public class IrohNode {
         for (Connection c : connections.values()) {
             try {
                 c.close();
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
+            }
         }
         connections.clear();
         lastPingAtMs.clear();
@@ -3320,6 +3369,8 @@ public class IrohNode {
         try {
             service.shutdownNow();
         } catch (Throwable ignored) {
+            android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+            NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -3328,6 +3379,8 @@ public class IrohNode {
         try {
             service.shutdownNow();
         } catch (Throwable ignored) {
+            android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+            NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -4647,11 +4700,15 @@ public class IrohNode {
                 builder.getClass().getMethod(name).invoke(builder);
                 return true;
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
             try {
                 builder.getClass().getMethod(name, boolean.class).invoke(builder, true);
                 return true;
             } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
         }
         return false;
@@ -4758,6 +4815,8 @@ public class IrohNode {
             try {
                 Log.e(TAG, "Stability: connection error = " + (t.getMessage() == null ? t.toString() : t.getMessage()));
             } catch (Exception ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
         });
     }
@@ -4852,6 +4911,8 @@ public class IrohNode {
                     try {
                         Log.e(TAG, "Stability: error = " + error);
                     } catch (Exception ignored) {
+                        android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                        NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
                     }
                 }
             });
@@ -4890,6 +4951,8 @@ public class IrohNode {
                 try {
                     Log.e(TAG, "Stability: error = " + error);
                 } catch (Exception ignored) {
+                    android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                    NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
                 }
                 try {
                     callback.onError(peer, error);
@@ -5031,7 +5094,10 @@ public class IrohNode {
             String reason = null;
             try {
                 reason = existing.closeReason();
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
+            }
             if (reason == null) {
                 return existing;
             }
@@ -5051,7 +5117,10 @@ public class IrohNode {
                     String pendingReason = null;
                     try {
                         pendingReason = pending.closeReason();
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {
+                        android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                        NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
+                    }
                     if (pendingReason == null) {
                         return pending;
                     }
@@ -5091,7 +5160,10 @@ public class IrohNode {
                     if (r instanceof EndpointAddr) {
                         addr = (EndpointAddr) r;
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                    android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                    NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
+                }
                 rememberAddr(addr);
                 // DNS/Pkarr не дал адреса (например, на 4G) — используем knownAddrs:
                 // relay + прямой IP из mDNS/P2P. Relay важен при переходе Wi-Fi → 4G,
@@ -5218,6 +5290,8 @@ public class IrohNode {
             try {
                 Log.i(TAG, "Stability: connected to " + peerEndpointId);
             } catch (Exception ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
             return conn;
         } finally {
@@ -5241,7 +5315,10 @@ public class IrohNode {
         if (l != null) {
             try {
                 l.onLog(msg);
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
+            }
         }
     }
 }

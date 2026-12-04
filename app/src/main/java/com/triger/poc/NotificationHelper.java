@@ -46,6 +46,7 @@ public final class NotificationHelper {
                     return;
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("NotificationHelper", "Ignored exception in NotificationHelper", ignored);
             }
         }
         Context appContext = context.getApplicationContext();
@@ -83,6 +84,7 @@ public final class NotificationHelper {
         try {
             NotificationManagerCompat.from(appContext).cancel(messageId(peerId));
         } catch (Throwable ignored) {
+            android.util.Log.e("NotificationHelper", "Ignored exception in NotificationHelper", ignored);
         }
     }
 
@@ -259,6 +261,7 @@ public final class NotificationHelper {
         try {
             NotificationManagerCompat.from(context).notify(id, notification);
         } catch (SecurityException ignored) {
+            android.util.Log.e("NotificationHelper", "Ignored exception in NotificationHelper", ignored);
         }
     }
 }

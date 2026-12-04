@@ -162,6 +162,8 @@ public class ChatService extends Service {
                 cm.unregisterNetworkCallback(callback);
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("ChatService", "Ignored exception in ChatService", ignored);
+            NetworkFileLogger.log("ChatService", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -207,12 +209,16 @@ public class ChatService extends Service {
                 wifiLock.release();
             }
         } catch (Exception ignored) {
+            android.util.Log.e("ChatService", "Ignored exception in ChatService", ignored);
+            NetworkFileLogger.log("ChatService", "Ignored exception: " + ignored.getMessage());
         }
         try {
             if (wakeLock != null && wakeLock.isHeld()) {
                 wakeLock.release();
             }
         } catch (Exception ignored) {
+            android.util.Log.e("ChatService", "Ignored exception in ChatService", ignored);
+            NetworkFileLogger.log("ChatService", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -253,6 +259,8 @@ public class ChatService extends Service {
             try {
                 manager.deleteNotificationChannel(LEGACY_CHANNEL_ID);
             } catch (Throwable ignored) {
+                android.util.Log.e("ChatService", "Ignored exception in ChatService", ignored);
+                NetworkFileLogger.log("ChatService", "Ignored exception: " + ignored.getMessage());
             }
             manager.createNotificationChannel(channel);
         }

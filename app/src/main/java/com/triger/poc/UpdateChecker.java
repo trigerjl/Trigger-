@@ -112,6 +112,7 @@ public final class UpdateChecker {
                 return url;
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("UpdateChecker", "Ignored exception in UpdateChecker", ignored);
         }
         return RELEASES_PAGE;
     }
@@ -176,6 +177,7 @@ public final class UpdateChecker {
             try {
                 parts.add(Integer.parseInt(matcher.group()));
             } catch (NumberFormatException ignored) {
+                android.util.Log.e("UpdateChecker", "Ignored exception in UpdateChecker", ignored);
             }
         }
         int[] result = new int[parts.size()];

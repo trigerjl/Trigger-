@@ -304,6 +304,7 @@ public class KeyManager {
                     applyTransactionDelta(balances, tx);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("KeyManager", "Ignored exception in KeyManager", ignored);
             }
         }
         return balances;
@@ -355,6 +356,7 @@ public class KeyManager {
             LocalBroadcastManager.getInstance(context.getApplicationContext())
                     .sendBroadcast(new Intent(TransferManager.ACTION_BALANCE_CHANGED));
         } catch (Throwable ignored) {
+            android.util.Log.e("KeyManager", "Ignored exception in KeyManager", ignored);
         }
         return balance;
     }
@@ -399,6 +401,7 @@ public class KeyManager {
                         delta += value;
                     }
                 } catch (Throwable ignored) {
+                    android.util.Log.e("KeyManager", "Ignored exception in KeyManager", ignored);
                 }
             }
             double balance = Math.max(0.0, getLocalBalance(context) + delta);
@@ -427,6 +430,7 @@ public class KeyManager {
                 balances.put(to, balances.getOrDefault(to, 0.0) + value);
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("KeyManager", "Ignored exception in KeyManager", ignored);
         }
     }
 
@@ -461,6 +465,7 @@ public class KeyManager {
                 try {
                     return Double.parseDouble((String) value);
                 } catch (NumberFormatException ignored) {
+                    android.util.Log.e("KeyManager", "Ignored exception in KeyManager", ignored);
                 }
             }
             return 0.0;

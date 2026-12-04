@@ -170,6 +170,7 @@ public final class Mempool {
                     for (JSONObject tx : extracted) ids.add(tx.optString("id", ""));
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("Mempool", "Ignored exception in Mempool", ignored);
             }
         }
         return ids;

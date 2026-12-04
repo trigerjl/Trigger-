@@ -130,7 +130,8 @@ object IrohIo {
     fun closeAccepting(accepting: Accepting) {
         try {
             accepting.close()
-        } catch (_: Throwable) {
+        } catch (ignored: Throwable) {
+            android.util.Log.e("IrohIo", "Ignored exception closing accepting", ignored)
         }
     }
 

@@ -102,6 +102,8 @@ public class SignerService extends Service {
             int idx = obj.optInt("index", -1);
             Log.d(TAG, "Stability: block received, index = " + idx + ", from = " + from);
         } catch (Exception ignored) {
+            android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
+            NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());
         }
         handleIncomingIrohBlock(blockJson);
     };
@@ -222,6 +224,8 @@ public class SignerService extends Service {
                 Log.d(TAG, "WifiLock released");
             }
         } catch (Exception ignored) {
+            android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
+            NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());
         }
         try {
             if (wakeLock != null && wakeLock.isHeld()) {
@@ -229,6 +233,8 @@ public class SignerService extends Service {
                 Log.d(TAG, "WakeLock released");
             }
         } catch (Exception ignored) {
+            android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
+            NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -362,6 +368,8 @@ public class SignerService extends Service {
                 prefs.edit().putLong(KEY_LAST_BLOCK_TIME, timestamp).apply();
             }
         } catch (Exception ignored) {
+            android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
+            NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -512,6 +520,8 @@ public class SignerService extends Service {
             try {
                 Log.e(TAG, "Stability: error = " + e.getMessage());
             } catch (Exception ignored) {
+                android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
+                NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());
             }
         }
     }
@@ -543,6 +553,8 @@ public class SignerService extends Service {
         try {
             validatorSimHash = SimIdentity.getOrCreateSimHash(this);
         } catch (Throwable ignored) {
+            android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
+            NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());
         }
         String hash = BlockStorage.computeBlockHash(index, prevHash, timestamp, validator,
                 validatorDeviceId, validatorSimHash, data);
@@ -573,6 +585,8 @@ public class SignerService extends Service {
             obj.put("hash", hash);
             obj.put(BlockStorage.FIELD_SIGNATURE, signature);
         } catch (Exception ignored) {
+            android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
+            NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());
         }
 
         String json = obj.toString();
@@ -611,6 +625,8 @@ public class SignerService extends Service {
             long uptimeSec = (SystemClock.elapsedRealtime() / 1000L);
             Log.d(TAG, "Stability: block created, index = " + index + ", reward = " + minted + " TRG, uptime = " + uptimeSec);
         } catch (Exception ignored) {
+            android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
+            NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());
         }
         Log.d(TAG, "Награда за блок: " + Tokenomics.formatAmount(minted)
                 + " TRG (подписано блоков: " + KeyManager.getTotalBlocksSigned(this)

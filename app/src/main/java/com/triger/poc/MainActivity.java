@@ -627,6 +627,8 @@ public class MainActivity extends AppCompatActivity {
                 UnreadCounter.getInstance(this).clearAll();
                 updateChatBadge();
             } catch (Throwable ignored) {
+                android.util.Log.e("MainActivity", "Ignored exception in MainActivity", ignored);
+                NetworkFileLogger.log("MainActivity", "Ignored exception: " + ignored.getMessage());
             }
         }
     }
@@ -791,6 +793,8 @@ public class MainActivity extends AppCompatActivity {
                 bottomNav.removeBadge(R.id.nav_profile);
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("MainActivity", "Ignored exception in MainActivity", ignored);
+            NetworkFileLogger.log("MainActivity", "Ignored exception: " + ignored.getMessage());
         }
     }
 
@@ -1152,6 +1156,8 @@ public class MainActivity extends AppCompatActivity {
                     added++;
                 }
             } catch (Exception ignored) {
+                android.util.Log.e("MainActivity", "Ignored exception in MainActivity", ignored);
+                NetworkFileLogger.log("MainActivity", "Ignored exception: " + ignored.getMessage());
             }
         }
         if (added <= 0) {

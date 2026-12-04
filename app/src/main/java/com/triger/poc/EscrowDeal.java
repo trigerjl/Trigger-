@@ -158,6 +158,7 @@ public class EscrowDeal {
             object.put("refundedTxId", refundedTxId);
             object.put("updatedAt", updatedAt);
         } catch (Throwable ignored) {
+            android.util.Log.e("EscrowDeal", "Ignored exception in EscrowDeal", ignored);
         }
         return object;
     }

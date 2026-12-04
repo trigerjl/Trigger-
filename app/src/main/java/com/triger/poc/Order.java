@@ -331,6 +331,7 @@ public final class Order {
             object.put("paidAt", paidAt);
             object.put("isMarketMaker", isMarketMaker);
         } catch (Throwable ignored) {
+            android.util.Log.e("Order", "Ignored exception in Order", ignored);
         }
         return object;
     }

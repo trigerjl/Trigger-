@@ -89,6 +89,7 @@ public class ExchangeNetworkManager {
             object.put("timestamp", System.currentTimeMillis());
             MessageAuth.sign(context, object, ORDER_STATUS_SIGN_FIELDS);
         } catch (Throwable ignored) {
+            android.util.Log.e("ExchangeNetworkManager", "Ignored exception in ExchangeNetworkManager", ignored);
         }
         return object;
     }

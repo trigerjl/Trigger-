@@ -94,6 +94,8 @@ public final class ChainSyncManager {
                 remoteHeight = new JSONObject(jsonPayload == null ? "" : jsonPayload)
                         .optInt("height", 0);
             } catch (Throwable ignored) {
+                android.util.Log.e("ChainSyncManager", "Ignored exception in ChainSyncManager", ignored);
+                NetworkFileLogger.log("ChainSyncManager", "Ignored exception: " + ignored.getMessage());
             }
             int start = Math.max(0, remoteHeight);
             int end = Math.min(last, start + MAX_CHAIN_SYNC_BLOCKS - 1);
@@ -248,6 +250,8 @@ public final class ChainSyncManager {
                 }
                 blocks.add(new Block(raw, obj, index, hash, obj.optString("prevHash", "")));
             } catch (Throwable ignored) {
+                android.util.Log.e("ChainSyncManager", "Ignored exception in ChainSyncManager", ignored);
+                NetworkFileLogger.log("ChainSyncManager", "Ignored exception: " + ignored.getMessage());
             }
         }
         return blocks;

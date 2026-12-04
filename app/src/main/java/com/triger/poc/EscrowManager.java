@@ -606,6 +606,7 @@ public final class EscrowManager {
                                 .subtract(amount.add(fee)));
                     }
                 } catch (Throwable ignored) {
+                    android.util.Log.e("EscrowManager", "Ignored exception in EscrowManager", ignored);
                 }
             }
             if (deltas.isEmpty()) {
@@ -692,6 +693,7 @@ public final class EscrowManager {
                     result.add(deal);
                 }
             } catch (Throwable ignored) {
+                android.util.Log.e("EscrowManager", "Ignored exception in EscrowManager", ignored);
             }
         }
         result.sort(Comparator.comparingLong(EscrowDeal::getCreatedAt).reversed());
@@ -819,6 +821,7 @@ public final class EscrowManager {
             LocalBroadcastManager.getInstance(context.getApplicationContext())
                     .sendBroadcast(new Intent(ACTION_DEALS_CHANGED));
         } catch (Throwable ignored) {
+            android.util.Log.e("EscrowManager", "Ignored exception in EscrowManager", ignored);
         }
     }
 }

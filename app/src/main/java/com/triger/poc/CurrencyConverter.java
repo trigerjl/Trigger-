@@ -179,6 +179,7 @@ public final class CurrencyConverter {
                 return normalizeCurrency(currency.getCurrencyCode());
             }
         } catch (Throwable ignored) {
+            android.util.Log.e("CurrencyConverter", "Ignored exception in CurrencyConverter", ignored);
         }
         return DEFAULT_CURRENCY;
     }
@@ -305,6 +306,7 @@ public final class CurrencyConverter {
             try {
                 object.put(entry.getKey(), entry.getValue());
             } catch (Throwable ignored) {
+                android.util.Log.e("CurrencyConverter", "Ignored exception in CurrencyConverter", ignored);
             }
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
