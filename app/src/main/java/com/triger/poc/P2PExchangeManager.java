@@ -23,7 +23,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * P2P-обменник TRG на фиат. Объявления и заявки подписываются ключом
  * инициатора, а TRG продавца удерживаются в эскроу до подтверждения фиата.
  */
-public class P2PExchangeManager implements OrderMatcher.Host {
+public class P2PExchangeManager implements OrderMatcher.Host,
+        ExchangeNetworkManager.OnIncomingOrderListener {
     private static final String TAG = "P2PExchangeManager";
     private static final String PREFS_NAME = "triger_p2p_exchange";
     private static final String OFFER_PREFIX = "offer_";
@@ -137,6 +138,7 @@ public class P2PExchangeManager implements OrderMatcher.Host {
     private final SharedPreferences securePrefs;
     private final PriceOracle priceOracle;
     private final OrderMatcher orderMatcher;
+    private final ExchangeNetworkManager networkManager;
 
     public P2PExchangeManager(Context context) {
         this.context = context.getApplicationContext();
@@ -146,6 +148,7 @@ public class P2PExchangeManager implements OrderMatcher.Host {
         migrateSecretsToSecure();
         this.priceOracle = new PriceOracle(this.context);
         this.orderMatcher = new OrderMatcher(this.context, this);
+        this.networkManager = new ExchangeNetworkManager(this.context, this);
         MarketMakerAPI.initialize(this.context);
     }
 
@@ -421,11 +424,11 @@ public class P2PExchangeManager implements OrderMatcher.Host {
             placed.setEscrow(escrowAddress, escrowAmountText);
             placed.setMarketMaker(order.isMarketMaker());
             placed.sign(keyPair);
-            if (!isValidOrder(placed)) {
+            if (!ExchangeNetworkManager.isValidOrder(placed)) {
                 return Result.error(context.getString(R.string.exchange_invalid));
             }
             saveOrder(placed);
-            IrohNode.getInstance().broadcastOrder(placed.toJson());
+            networkManager.broadcastOrder(placed);
             boolean matched = placed.isMarketMaker()
                     && orderMatcher.matchOrders(getOpenOrders()) > 0;
             notifyChanged();
@@ -456,7 +459,7 @@ public class P2PExchangeManager implements OrderMatcher.Host {
             }
             try {
                 Order order = Order.fromJson(new JSONObject((String) value));
-                if (isValidOrder(order)) {
+                if (ExchangeNetworkManager.isValidOrder(order)) {
                     result.add(order);
                 }
             } catch (Throwable ignored) {
@@ -476,7 +479,7 @@ public class P2PExchangeManager implements OrderMatcher.Host {
         }
         try {
             Order order = Order.fromJson(new JSONObject(raw));
-            return isValidOrder(order) ? order : null;
+            return ExchangeNetworkManager.isValidOrder(order) ? order : null;
         } catch (Throwable t) {
             return null;
         }
@@ -544,7 +547,7 @@ public class P2PExchangeManager implements OrderMatcher.Host {
             }
             order.setStatus(Order.STATUS_CANCELLED);
             saveOrder(order);
-            IrohNode.getInstance().broadcastOrder(order.toJson());
+            networkManager.broadcastOrder(order);
             notifyChanged();
             return Result.success(context, R.string.exchange_order_cancelled);
         }
@@ -564,8 +567,8 @@ public class P2PExchangeManager implements OrderMatcher.Host {
                 return Result.error(context.getString(R.string.exchange_error_forbidden));
             }
             orderMatcher.updateDealStatus(order.getDealId(), Order.STATUS_PAID);
-            IrohNode.getInstance().broadcastExchangeOrderStatus(
-                    orderStatusJson(order.getId(), order.getDealId(), "FIAT_PAID"));
+            networkManager.broadcastStatus(
+                    order.getId(), order.getDealId(), "FIAT_PAID");
             notifyChanged();
             return Result.success(context, R.string.exchange_fiat_marked_paid);
         }
@@ -596,8 +599,8 @@ public class P2PExchangeManager implements OrderMatcher.Host {
             if (!released.success) {
                 return Result.error(released.message);
             }
-            IrohNode.getInstance().broadcastExchangeOrderStatus(
-                    orderStatusJson(order.getId(), order.getDealId(), "SETTLED"));
+            networkManager.broadcastStatus(
+                    order.getId(), order.getDealId(), "SETTLED");
             orderMatcher.finalizeDealOrders(order.getDealId(), Order.STATUS_SETTLED);
             KeyManager.refreshLocalBalance(context);
             notifyChanged();
@@ -605,122 +608,41 @@ public class P2PExchangeManager implements OrderMatcher.Host {
         }
     }
 
-    public boolean handleIncomingOrder(JSONObject json) {
-        if (json == null) {
-            return false;
+    @Override
+    public void saveIncomingOrder(Order order) {
+        if (order == null) {
+            return;
         }
-        Order incoming = Order.fromJson(json);
-        if (!isValidOrder(incoming)) {
-            Log.w(TAG, "rejected invalid exchange order");
-            return false;
-        }
-        if (!MessageAuth.verify(json, ORDER_SIGN_FIELDS, incoming.getCreatorAddress())) {
-            Log.w(TAG, "rejected unsigned/invalid exchange order: " + incoming.getId());
-            return false;
-        }
-        Order existing = getOrder(incoming.getId());
-        if (existing != null && OrderMatcher.isReopenedPartial(existing, incoming)) {
-            saveOrder(incoming);
-            orderMatcher.matchOrders(getOpenOrders());
-            notifyChanged();
-            return true;
-        }
-        if (existing != null) {
-            if (OrderMatcher.isTerminalStatus(existing.getStatus())
-                    && !existing.getStatus().equals(incoming.getStatus())) {
-                return false;
-            }
-            if (OrderMatcher.statusRank(incoming.getStatus())
-                    < OrderMatcher.statusRank(existing.getStatus())) {
-                return false;
-            }
-            if (existing.getStatus().equals(incoming.getStatus())
-                    && existing.getDealId().equals(incoming.getDealId())
-                    && Math.abs(existing.getRemainingTRG() - incoming.getRemainingTRG())
-                    < 0.00000001) {
-                return false;
-            }
-            if (existing.isOpen() && incoming.isOpen()
-                    && incoming.getDealId().isEmpty()) {
-                return false;
-            }
-        }
-        saveOrder(incoming);
+        saveOrder(order);
         orderMatcher.matchOrders(getOpenOrders());
         notifyChanged();
-        return true;
     }
 
-    public void handleIncomingOrderStatus(JSONObject json) {
-        handleIncomingOrderStatus(json, "");
+    @Override
+    public void updateDealStatus(String dealId, String status) {
+        orderMatcher.updateDealStatus(dealId, status);
     }
 
-    public void handleIncomingOrderStatus(JSONObject json, String senderPeerId) {
-        if (json == null) {
-            return;
+    @Override
+    public void finalizeDealOrders(String dealId, String status) {
+        orderMatcher.finalizeDealOrders(dealId, status);
+    }
+
+    @Override
+    public void onFiatPaidReceived(String dealId, String senderPeerId) {
+        Order sell = getOrderByDealId(dealId, true);
+        String local = TransferManager.normalizeAddress(
+                KeyManager.getOrCreateAddress(context));
+        if (sell != null && local.equals(TransferManager.normalizeAddress(
+                sell.getCreatorAddress()))) {
+            NotificationHelper.showMessageNotification(context, senderPeerId,
+                    context.getString(R.string.exchange_title),
+                    context.getString(R.string.exchange_notify_paid));
         }
-        String sender = senderPeerId == null ? "" : senderPeerId.trim();
-        try {
-            IrohNode node = IrohNode.getInstance();
-            String selfEndpoint = node.getSelfEndpointId();
-            if (!sender.isEmpty() && sender.equalsIgnoreCase(selfEndpoint)) {
-                Log.w(TAG, "Ignoring own order status (endpoint match)");
-                return;
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed to validate order status sender", t);
-        }
-        String senderDeviceId = json.optString("deviceId", "").trim();
-        String localDeviceId = DeviceIdentity.getOrCreateDeviceId(context).trim();
-        if (!senderDeviceId.isEmpty() && senderDeviceId.equalsIgnoreCase(localDeviceId)) {
-            Log.w(TAG, "Ignoring own order status (device_id match)");
-            return;
-        }
-        String orderId = json.optString("orderId", "");
-        String dealId = json.optString("dealId", "");
-        String status = json.optString("status", "");
-        if (dealId.isEmpty() && !orderId.isEmpty()) {
-            Order order = getOrder(orderId);
-            if (order != null) {
-                dealId = order.getDealId();
-            }
-        }
-        if (dealId.isEmpty()) {
-            return;
-        }
-        List<Order> affected = getOrdersForDeal(dealId);
-        if (affected.isEmpty()) {
-            return;
-        }
-        boolean signed = false;
-        for (Order order : affected) {
-            if (MessageAuth.verify(json, ORDER_STATUS_SIGN_FIELDS, order.getCreatorAddress())) {
-                signed = true;
-                break;
-            }
-        }
-        if (!signed) {
-            Log.w(TAG, "Rejected unsigned/invalid order status for deal " + dealId);
-            return;
-        }
-        if ("FIAT_PAID".equals(status)) {
-            orderMatcher.updateDealStatus(dealId, Order.STATUS_PAID);
-            Order sell = getOrderByDealId(dealId, true);
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
-            if (sell != null && local.equals(TransferManager.normalizeAddress(
-                    sell.getCreatorAddress()))) {
-                NotificationHelper.showMessageNotification(context, sender,
-                        context.getString(R.string.exchange_title),
-                        context.getString(R.string.exchange_notify_paid));
-            }
-        } else if ("SETTLED".equals(status)) {
-            orderMatcher.finalizeDealOrders(dealId, Order.STATUS_SETTLED);
-        } else if ("REFUNDED".equals(status)) {
-            orderMatcher.finalizeDealOrders(dealId, Order.STATUS_REFUNDED);
-        } else {
-            return;
-        }
+    }
+
+    @Override
+    public void notifyExchangeChanged() {
         notifyChanged();
     }
 
@@ -729,8 +651,7 @@ public class P2PExchangeManager implements OrderMatcher.Host {
             return;
         }
         synchronized (ACTION_LOCK) {
-            IrohNode.getInstance().broadcastExchangeOrderStatus(
-                    orderStatusJson("", dealId, "REFUNDED"));
+            networkManager.broadcastStatus("", dealId, "REFUNDED");
             orderMatcher.finalizeDealOrders(dealId, Order.STATUS_REFUNDED);
             notifyChanged();
         }
@@ -742,18 +663,9 @@ public class P2PExchangeManager implements OrderMatcher.Host {
             return;
         }
         synchronized (ACTION_LOCK) {
-            IrohNode.getInstance().broadcastExchangeOrderStatus(
-                    orderStatusJson("", dealId, "SETTLED"));
+            networkManager.broadcastStatus("", dealId, "SETTLED");
             orderMatcher.finalizeDealOrders(dealId, Order.STATUS_SETTLED);
             notifyChanged();
-        }
-    }
-
-    public void broadcastOrder(Order order) {
-        if (order != null && isValidOrder(order)) {
-            JSONObject json = order.toJson();
-            MessageAuth.sign(context, json, ORDER_SIGN_FIELDS);
-            IrohNode.getInstance().broadcastOrder(json);
         }
     }
 
@@ -769,16 +681,6 @@ public class P2PExchangeManager implements OrderMatcher.Host {
                     "escrowAddress", "timestamp");
     private static final java.util.List<String> REQUEST_STATUS_SIGN_FIELDS =
             java.util.Arrays.asList("type", "requestId", "status", "deviceId", "timestamp");
-    private static final java.util.List<String> ORDER_SIGN_FIELDS =
-            java.util.Arrays.asList("id", "creatorAddress", "creatorNickname", "orderType",
-                    "amountTRG", "remainingTRG", "priceFiat", "currency", "paymentMethod",
-                    "paymentDetails", "timestamp", "status", "escrowAddress", "escrowAmountText",
-                    "dealId", "dealAmountText", "dealPriceText", "counterpartyAddress", "paidAt");
-
-    public static java.util.List<String> orderSignFields() {
-        return ORDER_SIGN_FIELDS;
-    }
-
     public static java.util.List<String> offerRemoveSignFields() {
         return OFFER_REMOVE_SIGN_FIELDS;
     }
@@ -1253,54 +1155,6 @@ public class P2PExchangeManager implements OrderMatcher.Host {
                 order.toJson().toString()).apply();
     }
 
-    private boolean isValidOrder(Order order) {
-        if (order == null) {
-            return false;
-        }
-        String id = order.getId().trim();
-        String creator = TransferManager.normalizeAddress(order.getCreatorAddress());
-        String type = normalizeType(order.getType());
-        String currency = normalizeCurrency(order.getCurrency());
-        String status = trim(order.getStatus());
-        if (id.isEmpty() || id.length() > 128
-                || type.isEmpty() || currency.isEmpty()
-                || !isValidAmount(order.getAmountTRG())
-                || !isValidAmount(order.getPriceFiat())
-                || order.getRemainingTRG() < -0.00000001
-                || order.getRemainingTRG() > order.getAmountTRG() + 0.00000001
-                || order.getPaymentMethod().length() > 100
-                || order.getPaymentDetails().length() > 300
-                || order.getCreatorNickname().length() > 100
-                || order.getTimestamp() <= 0L
-                || !TransferManager.isValidAddress(creator)
-                || !OrderMatcher.isValidOrderStatus(status)) {
-            return false;
-        }
-        if (order.isSell() && !TransferManager.isValidAddress(
-                TransferManager.normalizeAddress(order.getEscrowAddress()))) {
-            return false;
-        }
-        return order.verifySignature();
-    }
-
-    private static final java.util.List<String> ORDER_STATUS_SIGN_FIELDS =
-            java.util.Arrays.asList("type", "orderId", "dealId", "status", "deviceId", "timestamp");
-
-    private JSONObject orderStatusJson(String orderId, String dealId, String status) {
-        JSONObject object = new JSONObject();
-        try {
-            object.put("type", "P2P_EXCHANGE_ORDER_STATUS");
-            object.put("orderId", orderId);
-            object.put("dealId", dealId);
-            object.put("status", status);
-            object.put("deviceId", DeviceIdentity.getOrCreateDeviceId(context));
-            object.put("timestamp", System.currentTimeMillis());
-            MessageAuth.sign(context, object, ORDER_STATUS_SIGN_FIELDS);
-        } catch (Throwable ignored) {
-        }
-        return object;
-    }
-
     private void saveOffer(ExchangeOffer offer) {
         prefs.edit().putString(OFFER_PREFIX + offer.getId(),
                 offer.toJson().toString()).apply();
@@ -1376,12 +1230,12 @@ public class P2PExchangeManager implements OrderMatcher.Host {
         return request.verifySignature();
     }
 
-    private boolean isValidAmount(double value) {
+    static boolean isValidAmount(double value) {
         return !Double.isNaN(value) && !Double.isInfinite(value) && value > 0.0
                 && BigDecimal.valueOf(value).scale() <= 8;
     }
 
-    private static String normalizeType(String type) {
+    static String normalizeType(String type) {
         String value = trim(type).toUpperCase(java.util.Locale.US);
         if (ExchangeOffer.TYPE_SELL.equals(value) || ExchangeOffer.TYPE_BUY.equals(value)) {
             return value;
@@ -1389,7 +1243,7 @@ public class P2PExchangeManager implements OrderMatcher.Host {
         return "";
     }
 
-    private static String normalizeCurrency(String currency) {
+    static String normalizeCurrency(String currency) {
         String value = trim(currency).toUpperCase(java.util.Locale.US);
         if (SUPPORTED_CURRENCIES.contains(value)) {
             return value;
@@ -1397,7 +1251,7 @@ public class P2PExchangeManager implements OrderMatcher.Host {
         return "";
     }
 
-    private static String trim(String value) {
+    static String trim(String value) {
         return value == null ? "" : value.trim();
     }
 
@@ -1414,8 +1268,8 @@ public class P2PExchangeManager implements OrderMatcher.Host {
         IrohNode.getInstance().broadcastPriceUpdate(priceOracle.createPriceUpdate(
                 tradeId, price, amount, currency, timestamp));
         PriceOracle.notifyPriceChanged();
-        IrohNode.getInstance().broadcastOrder(sell.toJson());
-        IrohNode.getInstance().broadcastOrder(buy.toJson());
+        networkManager.broadcastOrder(sell);
+        networkManager.broadcastOrder(buy);
         notifyChanged();
     }
 

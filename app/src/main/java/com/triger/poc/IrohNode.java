@@ -1121,7 +1121,7 @@ public class IrohNode {
             sendInitialPex(remote);
             requestChainFromPeer(remote);
             sendMarketItemsTo(remote);
-            sendExchangeOffersTo(remote);
+            new ExchangeNetworkManager(appContext).sendExchangeOffersTo(remote);
             sendPriceUpdatesTo(remote);
             notifyPeerConnected(remote);
             Log.d("IrohDebug", "Connected ALPN: " + IrohLogUtils.describeAlpn(conn.alpn()));
@@ -1230,6 +1230,11 @@ public class IrohNode {
                         } else if (text.startsWith(P2P_EXCHANGE_ORDER_STATUS_PREFIX)) {
                             handleIncomingExchangeOrderStatus(remote,
                                     text.substring(P2P_EXCHANGE_ORDER_STATUS_PREFIX.length()));
+                        } else if (text.startsWith(
+                                ExchangeNetworkManager.P2P_ORDER_STATUS_PREFIX)) {
+                            handleIncomingExchangeOrderStatus(remote,
+                                    text.substring(ExchangeNetworkManager
+                                            .P2P_ORDER_STATUS_PREFIX.length()));
                         } else if (text.startsWith(P2P_ORDER_PREFIX)) {
                             handleIncomingExchangeOrder(remote,
                                     text.substring(P2P_ORDER_PREFIX.length()));
@@ -3656,7 +3661,7 @@ public class IrohNode {
             return;
         }
         if (appContext != null && !order.has(MessageAuth.FIELD_SIG_R)) {
-            MessageAuth.sign(appContext, order, P2PExchangeManager.orderSignFields());
+            MessageAuth.sign(appContext, order, ExchangeNetworkManager.orderSignFields());
         }
         String payload = P2P_ORDER_PREFIX + order.toString();
         for (String peer : getConnectedPeers()) {
@@ -3758,31 +3763,6 @@ public class IrohNode {
         }
     }
 
-    /** Отправляет сохранённые объявления обменника новому пиру. */
-    private void sendExchangeOffersTo(String peer) {
-        Context ctx = appContext;
-        String target = peer == null ? "" : peer.trim();
-        if (ctx == null || target.isEmpty()) {
-            return;
-        }
-        P2PExchangeManager manager = new P2PExchangeManager(ctx);
-        for (ExchangeOffer offer : manager.getOffers()) {
-            sendMessage(target, P2P_EXCHANGE_PREFIX + offer.toJson().toString());
-        }
-        for (JSONObject request : manager.getPendingRequestPayloads()) {
-            sendMessage(target, P2P_EXCHANGE_REQUEST_PREFIX + request.toString());
-        }
-        for (Order order : manager.getOrders()) {
-            sendMessage(target, P2P_ORDER_PREFIX + order.toJson().toString());
-        }
-        DisputeManager disputeManager = new DisputeManager(ctx);
-        for (DisputeManager.Dispute dispute : disputeManager.getDisputes()) {
-            if (dispute.isOpen()) {
-                sendMessage(target, P2P_DISPUTE_PREFIX + dispute.toJson().toString());
-            }
-        }
-    }
-
     private void handleIncomingDispute(String from, String payload) {
         Context ctx = appContext;
         if (ctx == null) {
@@ -3865,8 +3845,9 @@ public class IrohNode {
             return;
         }
         try {
-            JSONObject object = new JSONObject(payload);
-            boolean added = new P2PExchangeManager(ctx).handleIncomingOrder(object);
+            P2PExchangeManager exchange = new P2PExchangeManager(ctx);
+            ExchangeNetworkManager network = new ExchangeNetworkManager(ctx, exchange);
+            boolean added = network.handleIncomingExchangeOrder(from, payload);
             log("Exchange: order from " + from + (added ? " accepted" : " ignored"));
         } catch (Throwable t) {
             Log.w(TAG, "Exchange: invalid order from " + from, t);
@@ -3910,13 +3891,13 @@ public class IrohNode {
 
     private void handleIncomingExchangeOrderStatus(String from, String payload) {
         Context ctx = appContext;
-        if (ctx == null || isSelfEndpoint(from)) {
-            Log.d(TAG, "Exchange: ignoring own order status from " + from);
+        if (ctx == null) {
             return;
         }
         try {
-            new P2PExchangeManager(ctx).handleIncomingOrderStatus(
-                    new JSONObject(payload), from);
+            P2PExchangeManager exchange = new P2PExchangeManager(ctx);
+            new ExchangeNetworkManager(ctx, exchange)
+                    .handleIncomingOrderStatus(from, payload);
         } catch (Throwable t) {
             Log.w(TAG, "Exchange: invalid order status from " + from, t);
         }
@@ -5194,7 +5175,7 @@ public class IrohNode {
             sendInitialPex(peerEndpointId);
             requestChainFromPeer(peerEndpointId);
             sendMarketItemsTo(peerEndpointId);
-            sendExchangeOffersTo(peerEndpointId);
+            new ExchangeNetworkManager(appContext).sendExchangeOffersTo(peerEndpointId);
             sendPriceUpdatesTo(peerEndpointId);
             notifyPeerConnected(peerEndpointId);
             String dev = deviceId;
