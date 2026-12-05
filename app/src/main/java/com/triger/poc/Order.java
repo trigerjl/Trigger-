@@ -3,6 +3,8 @@ package com.triger.poc;
 import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 
+import com.triger.poc.shared.OrderStatus;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -13,13 +15,13 @@ import java.util.List;
 public final class Order {
     public static final String TYPE_BUY = "BUY";
     public static final String TYPE_SELL = "SELL";
-    public static final String STATUS_OPEN = "OPEN";
-    public static final String STATUS_MATCHED = "MATCHED";
-    public static final String STATUS_PAID = "PAID";
-    public static final String STATUS_SETTLED = "SETTLED";
-    public static final String STATUS_FILLED = "FILLED";
-    public static final String STATUS_CANCELLED = "CANCELLED";
-    public static final String STATUS_REFUNDED = "REFUNDED";
+    public static final String STATUS_OPEN = OrderStatus.OPEN;
+    public static final String STATUS_MATCHED = OrderStatus.MATCHED;
+    public static final String STATUS_PAID = OrderStatus.PAID;
+    public static final String STATUS_SETTLED = OrderStatus.SETTLED;
+    public static final String STATUS_FILLED = OrderStatus.FILLED;
+    public static final String STATUS_CANCELLED = OrderStatus.CANCELLED;
+    public static final String STATUS_REFUNDED = OrderStatus.REFUNDED;
 
     public static final String PAYMENT_CARD = "CARD";
     public static final String PAYMENT_SBP = "SBP";

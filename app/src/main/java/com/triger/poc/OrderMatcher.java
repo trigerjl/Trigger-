@@ -4,6 +4,8 @@ import android.content.Context;
 
 import org.web3j.crypto.ECKeyPair;
 
+import com.triger.poc.shared.OrderStatus;
+
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
@@ -188,35 +190,11 @@ public final class OrderMatcher {
     }
 
     static boolean isValidOrderStatus(String status) {
-        return Order.STATUS_OPEN.equals(status)
-                || Order.STATUS_MATCHED.equals(status)
-                || Order.STATUS_PAID.equals(status)
-                || Order.STATUS_SETTLED.equals(status)
-                || Order.STATUS_FILLED.equals(status)
-                || Order.STATUS_CANCELLED.equals(status)
-                || Order.STATUS_REFUNDED.equals(status);
+        return OrderStatus.isValid(status);
     }
 
     static int statusRank(String status) {
-        if (Order.STATUS_OPEN.equals(status)) {
-            return 0;
-        }
-        if (Order.STATUS_MATCHED.equals(status) || Order.STATUS_FILLED.equals(status)) {
-            return 1;
-        }
-        if (Order.STATUS_PAID.equals(status)) {
-            return 2;
-        }
-        if (Order.STATUS_SETTLED.equals(status)) {
-            return 3;
-        }
-        if (Order.STATUS_REFUNDED.equals(status)) {
-            return 4;
-        }
-        if (Order.STATUS_CANCELLED.equals(status)) {
-            return 5;
-        }
-        return -1;
+        return OrderStatus.rank(status);
     }
 
     static boolean isTerminalStatus(String status) {
