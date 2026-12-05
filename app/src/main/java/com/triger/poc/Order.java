@@ -5,6 +5,7 @@ import org.web3j.crypto.ECKeyPair;
 
 import com.triger.poc.shared.OrderStatus;
 import com.triger.poc.shared.PaymentMethods;
+import com.triger.poc.shared.TradeSide;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -14,8 +15,8 @@ import java.util.List;
  * Модель P2P-ордера обменника и её JSON-сериализация.
  */
 public final class Order {
-    public static final String TYPE_BUY = "BUY";
-    public static final String TYPE_SELL = "SELL";
+    public static final String TYPE_BUY = TradeSide.BUY;
+    public static final String TYPE_SELL = TradeSide.SELL;
     public static final String STATUS_OPEN = OrderStatus.OPEN;
     public static final String STATUS_MATCHED = OrderStatus.MATCHED;
     public static final String STATUS_PAID = OrderStatus.PAID;
@@ -100,11 +101,11 @@ public final class Order {
     }
 
     public boolean isBuy() {
-        return TYPE_BUY.equals(type);
+        return TradeSide.isBuy(type);
     }
 
     public boolean isSell() {
-        return TYPE_SELL.equals(type);
+        return TradeSide.isSell(type);
     }
 
     public double getAmountTRG() {

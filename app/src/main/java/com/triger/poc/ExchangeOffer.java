@@ -4,13 +4,14 @@ import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 
 import com.triger.poc.shared.Currencies;
+import com.triger.poc.shared.TradeSide;
 
 import java.math.BigDecimal;
 
 /** Объявление P2P-обменника TRG на фиат, подписанное создателем. */
 public class ExchangeOffer {
-    public static final String TYPE_SELL = "SELL";
-    public static final String TYPE_BUY = "BUY";
+    public static final String TYPE_SELL = TradeSide.SELL;
+    public static final String TYPE_BUY = TradeSide.BUY;
     public static final String CURRENCY_RUB = Currencies.RUB;
     public static final String CURRENCY_USD = Currencies.USD;
     public static final String CURRENCY_EUR = Currencies.EUR;
@@ -75,7 +76,7 @@ public class ExchangeOffer {
     }
 
     public boolean isSell() {
-        return TYPE_SELL.equals(type);
+        return TradeSide.isSell(type);
     }
 
     public double getAmountTRG() {
