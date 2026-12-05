@@ -20,6 +20,7 @@ import androidx.fragment.app.Fragment;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.google.android.material.button.MaterialButton;
+import com.triger.poc.shared.Contact;
 
 import java.util.List;
 
@@ -36,7 +37,7 @@ public class ChatFragment extends Fragment {
     private TextView tvSearchResult;
     private MaterialButton btnSearchConnect;
     private SwipeRefreshLayout swipeRefresh;
-    private AddressBook.Contact searchContact;
+    private Contact searchContact;
 
     private final IrohNode.OnPeerSearchListener searchListener =
             (query, endpointId, username) -> handler.post(
@@ -94,7 +95,7 @@ public class ChatFragment extends Fragment {
         btnRefresh.setOnClickListener(v -> renderPeerList());
         btnSearch.setOnClickListener(v -> searchByUsername());
         btnSearchConnect.setOnClickListener(v -> {
-            AddressBook.Contact contact = searchContact;
+            Contact contact = searchContact;
             if (contact != null) {
                 openChatWith(contact.endpointId);
             }
@@ -162,7 +163,7 @@ public class ChatFragment extends Fragment {
             return;
         }
 
-        AddressBook.Contact contact = AddressBook.findByUsername(requireContext(), query);
+        Contact contact = AddressBook.findByUsername(requireContext(), query);
         tvSearchResult.setVisibility(View.VISIBLE);
         if (contact == null) {
             searchContact = null;
@@ -190,7 +191,7 @@ public class ChatFragment extends Fragment {
         if (TextUtils.isEmpty(current) || !current.equalsIgnoreCase(query)) {
             return;
         }
-        searchContact = new AddressBook.Contact(username, endpointId);
+        searchContact = new Contact(username, endpointId);
         tvSearchResult.setVisibility(View.VISIBLE);
         tvSearchResult.setText(getString(R.string.chat_found_network_format,
                 username, endpointId));

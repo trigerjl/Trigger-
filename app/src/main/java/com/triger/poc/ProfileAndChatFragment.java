@@ -37,6 +37,7 @@ import androidx.viewpager2.widget.ViewPager2;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.tabs.TabLayoutMediator;
+import com.triger.poc.shared.Contact;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -397,11 +398,11 @@ public class ProfileAndChatFragment extends Fragment {
         }
         cancelEndpointSearch();
 
-        AddressBook.Contact contact = AddressBook.findByUsername(requireContext(), query);
+        Contact contact = AddressBook.findByUsername(requireContext(), query);
         if (contact == null) {
             for (String peer : irohNode.getKnownPeers()) {
                 if (irohNode.getPeerDisplayName(peer).equalsIgnoreCase(query)) {
-                    contact = new AddressBook.Contact(irohNode.getPeerDisplayName(peer), peer);
+                    contact = new Contact(irohNode.getPeerDisplayName(peer), peer);
                     break;
                 }
             }

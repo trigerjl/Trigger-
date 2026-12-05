@@ -7,6 +7,8 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.triger.poc.shared.Contact;
+import com.triger.poc.shared.ContactBook;
 import com.triger.poc.shared.UsernameFormat;
 
 import java.util.ArrayList;
@@ -26,16 +28,6 @@ public final class AddressBook {
     private static final String KEY_CONTACTS = "contacts";
     private static final int MAX_CONTACTS = 500;
 
-    public static final class Contact {
-        public final String username;
-        public final String endpointId;
-
-        public Contact(String username, String endpointId) {
-            this.username = username;
-            this.endpointId = endpointId;
-        }
-    }
-
     private AddressBook() {
     }
 
@@ -47,73 +39,36 @@ public final class AddressBook {
         if (context == null) {
             return;
         }
-        String name = normalizeUsername(username);
-        String id = endpointId == null ? "" : endpointId.trim();
-        if (name.isEmpty() || id.isEmpty()) {
-            return;
-        }
-
         List<Contact> contacts = load(context);
-        int endpointIndex = -1;
-        String currentName = "";
-        for (int i = 0; i < contacts.size(); i++) {
-            Contact contact = contacts.get(i);
-            if (contact.endpointId.equals(id)) {
-                endpointIndex = i;
-                currentName = contact.username;
-                break;
-            }
-        }
-        if (endpointIndex >= 0 && currentName.equals(name)) {
+        ContactBook.SaveResult result =
+                ContactBook.save(contacts, username, endpointId, MAX_CONTACTS);
+        if (result == ContactBook.SaveResult.DUPLICATE_USERNAME) {
+            String id = endpointId == null ? "" : endpointId.trim();
+            Log.w(TAG, "username already belongs to another endpoint; "
+                    + "ignoring update for " + id);
             return;
         }
-
-        for (Contact contact : contacts) {
-            if (!contact.endpointId.equals(id)
-                    && contact.username.equalsIgnoreCase(name)) {
-                Log.w(TAG, "username already belongs to another endpoint; "
-                        + "ignoring update for " + id);
-                return;
-            }
+        if (result == ContactBook.SaveResult.ADDED
+                || result == ContactBook.SaveResult.UPDATED) {
+            persist(context, contacts);
         }
-
-        if (endpointIndex >= 0) {
-            contacts.set(endpointIndex, new Contact(name, id));
-        } else {
-            if (contacts.size() >= MAX_CONTACTS) {
-                contacts.remove(0);
-            }
-            contacts.add(new Contact(name, id));
-        }
-        persist(context, contacts);
     }
 
     /** Поиск контакта по нику без учёта регистра. */
     public static Contact findByUsername(Context context, String username) {
-        String name = normalizeUsername(username);
-        if (context == null || name.isEmpty()) {
+        if (context == null) {
             return null;
         }
-        for (Contact contact : load(context)) {
-            if (contact.username.equalsIgnoreCase(name)) {
-                return contact;
-            }
-        }
-        return null;
+        return ContactBook.findByUsername(load(context), username);
     }
 
     /** Ник, сохранённый для Endpoint ID (пусто, если контакта нет). */
     public static String getUsername(Context context, String endpointId) {
-        String id = endpointId == null ? "" : endpointId.trim();
-        if (context == null || id.isEmpty()) {
+        if (context == null) {
             return "";
         }
-        for (Contact contact : load(context)) {
-            if (contact.endpointId.equals(id)) {
-                return contact.username;
-            }
-        }
-        return "";
+        Contact contact = ContactBook.findByEndpoint(load(context), endpointId);
+        return contact == null ? "" : contact.username;
     }
 
     private static List<Contact> load(Context context) {

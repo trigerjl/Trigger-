@@ -41,6 +41,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
+import com.triger.poc.shared.Contact;
+
 import computer.iroh.BiStream;
 import computer.iroh.Connection;
 import computer.iroh.Endpoint;
@@ -1893,12 +1895,12 @@ public class IrohNode {
             if (query.isEmpty()) {
                 return;
             }
-            AddressBook.Contact contact = AddressBook.findByUsername(appContext, query);
+            Contact contact = AddressBook.findByUsername(appContext, query);
             if (contact == null) {
                 for (String peer : getKnownPeers()) {
                     String username = getPeerUsername(peer);
                     if (!username.isEmpty() && username.equalsIgnoreCase(query)) {
-                        contact = new AddressBook.Contact(username, peer);
+                        contact = new Contact(username, peer);
                         break;
                     }
                 }
