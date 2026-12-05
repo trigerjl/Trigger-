@@ -8,6 +8,7 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
+import com.triger.poc.shared.Currencies;
 import com.triger.poc.shared.PriceMath;
 
 import java.io.BufferedReader;
@@ -17,8 +18,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -37,19 +36,9 @@ public final class CurrencyConverter {
     private static final String KEY_UPDATED_AT = "updated_at";
     private static final long MAX_AGE_MS = 24L * 60L * 60L * 1000L;
 
-    public static final String DEFAULT_CURRENCY = ExchangeOffer.CURRENCY_RUB;
+    public static final String DEFAULT_CURRENCY = Currencies.DEFAULT;
 
-    public static final List<String> SUPPORTED_CURRENCIES =
-            Collections.unmodifiableList(Arrays.asList(
-                    ExchangeOffer.CURRENCY_RUB,
-                    ExchangeOffer.CURRENCY_USD,
-                    ExchangeOffer.CURRENCY_EUR,
-                    ExchangeOffer.CURRENCY_KZT,
-                    ExchangeOffer.CURRENCY_UAH,
-                    ExchangeOffer.CURRENCY_BYN,
-                    ExchangeOffer.CURRENCY_TRY,
-                    ExchangeOffer.CURRENCY_CNY,
-                    ExchangeOffer.CURRENCY_INR));
+    public static final List<String> SUPPORTED_CURRENCIES = Currencies.SUPPORTED;
 
     private static final Object FETCH_LOCK = new Object();
     private static final List<Callback> WAITING = new ArrayList<>();
@@ -357,13 +346,11 @@ public final class CurrencyConverter {
     }
 
     private static String normalizeCurrency(String currency) {
-        String value = currency == null ? "" : currency.trim().toUpperCase(Locale.US);
-        return SUPPORTED_CURRENCIES.contains(value) ? value : DEFAULT_CURRENCY;
+        return Currencies.normalize(currency);
     }
 
     private static boolean isSupported(String currency) {
-        String value = currency == null ? "" : currency.trim().toUpperCase(Locale.US);
-        return SUPPORTED_CURRENCIES.contains(value);
+        return Currencies.isSupported(currency);
     }
 
     private static boolean isValid(double value) {

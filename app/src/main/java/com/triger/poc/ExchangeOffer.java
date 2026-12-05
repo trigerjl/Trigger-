@@ -3,21 +3,23 @@ package com.triger.poc;
 import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 
+import com.triger.poc.shared.Currencies;
+
 import java.math.BigDecimal;
 
 /** Объявление P2P-обменника TRG на фиат, подписанное создателем. */
 public class ExchangeOffer {
     public static final String TYPE_SELL = "SELL";
     public static final String TYPE_BUY = "BUY";
-    public static final String CURRENCY_RUB = "RUB";
-    public static final String CURRENCY_USD = "USD";
-    public static final String CURRENCY_EUR = "EUR";
-    public static final String CURRENCY_KZT = "KZT";
-    public static final String CURRENCY_UAH = "UAH";
-    public static final String CURRENCY_BYN = "BYN";
-    public static final String CURRENCY_TRY = "TRY";
-    public static final String CURRENCY_CNY = "CNY";
-    public static final String CURRENCY_INR = "INR";
+    public static final String CURRENCY_RUB = Currencies.RUB;
+    public static final String CURRENCY_USD = Currencies.USD;
+    public static final String CURRENCY_EUR = Currencies.EUR;
+    public static final String CURRENCY_KZT = Currencies.KZT;
+    public static final String CURRENCY_UAH = Currencies.UAH;
+    public static final String CURRENCY_BYN = Currencies.BYN;
+    public static final String CURRENCY_TRY = Currencies.TRY;
+    public static final String CURRENCY_CNY = Currencies.CNY;
+    public static final String CURRENCY_INR = Currencies.INR;
 
     private final String id;
     private final String creatorAddress;
