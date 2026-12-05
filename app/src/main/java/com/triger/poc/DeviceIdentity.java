@@ -14,7 +14,9 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import com.triger.poc.shared.Hashing;
+import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -82,6 +84,28 @@ public final class DeviceIdentity {
         strongBoxBackedCache = false;
         Log.w(TAG, "keystore unavailable, using fallback device_id");
         return fallback;
+    }
+
+    /** Подписывает произвольные байты ключом идентичности устройства (SHA256withECDSA). */
+    public static byte[] sign(byte[] payload) {
+        try {
+            KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
+            keyStore.load(null);
+            if (!keyStore.containsAlias(DEVICE_KEY_ALIAS)) {
+                return new byte[0];
+            }
+            PrivateKey privateKey = (PrivateKey) keyStore.getKey(DEVICE_KEY_ALIAS, null);
+            if (privateKey == null) {
+                return new byte[0];
+            }
+            Signature signature = Signature.getInstance("SHA256withECDSA");
+            signature.initSign(privateKey);
+            signature.update(payload == null ? new byte[0] : payload);
+            return signature.sign();
+        } catch (Throwable t) {
+            Log.w(TAG, "device identity signing failed", t);
+            return new byte[0];
+        }
     }
 
     private static String generateDeviceIdWithKeystore(SharedPreferences prefs) {
