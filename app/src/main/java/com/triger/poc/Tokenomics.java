@@ -6,6 +6,8 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
+import com.triger.poc.shared.TokenomicsMath;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -24,11 +26,11 @@ public final class Tokenomics {
     private static final String KEY_CACHED_TOTAL_SUPPLY = "cached_total_supply";
 
     /** Максимальная эмиссия TRG. */
-    public static final double MAX_SUPPLY = 21_000_000.0;
+    public static final double MAX_SUPPLY = TokenomicsMath.MAX_SUPPLY;
     /** Начальная награда за блок. */
-    public static final double BASE_REWARD = 25.0;
+    public static final double BASE_REWARD = TokenomicsMath.BASE_REWARD;
     /** Халвинг каждые 420 000 блоков. */
-    public static final int HALVING_INTERVAL = 420_000;
+    public static final int HALVING_INTERVAL = TokenomicsMath.HALVING_INTERVAL;
 
     /** Канонический адрес сжигания: TRG, отправленные сюда, навсегда покидают оборот. */
     public static final String BURN_ADDRESS =
@@ -51,11 +53,7 @@ public final class Tokenomics {
 
     /** Награда за блок с учётом халвинга. */
     public static double getBlockReward(int blockIndex) {
-        int epoch = Math.max(0, blockIndex) / HALVING_INTERVAL;
-        if (epoch >= 63) {
-            return 0.0;
-        }
-        return BASE_REWARD / Math.pow(2, epoch);
+        return TokenomicsMath.blockReward(blockIndex);
     }
 
     /** Считает общую эмиссию по цепочке блоков, но не больше {@link #MAX_SUPPLY}. */
@@ -81,11 +79,7 @@ public final class Tokenomics {
 
     /** Проверяет, помещается ли награда в оставшийся лимит эмиссии. */
     public static boolean canMintReward(List<String> chain, double reward) {
-        if (reward <= 0.0) {
-            return false;
-        }
-        double supply = calculateTotalSupply(chain);
-        return supply < MAX_SUPPLY && supply + reward <= MAX_SUPPLY + 1e-9;
+        return TokenomicsMath.canMint(calculateTotalSupply(chain), reward);
     }
 
     /** Кэш общего объёма эмиссии для отображения в UI. */
@@ -121,6 +115,6 @@ public final class Tokenomics {
 
     /** Форматирует количество TRG без лишних нулей. */
     public static String formatAmount(double amount) {
-        return BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString();
+        return TokenomicsMath.formatAmount(amount);
     }
 }

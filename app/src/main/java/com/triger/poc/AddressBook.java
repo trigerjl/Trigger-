@@ -7,6 +7,8 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.triger.poc.shared.UsernameFormat;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,7 +24,6 @@ public final class AddressBook {
     public static final String PREFS_NAME = "triger_contacts";
     private static final String TAG = "AddressBook";
     private static final String KEY_CONTACTS = "contacts";
-    private static final int MAX_USERNAME_LENGTH = 32;
     private static final int MAX_CONTACTS = 500;
 
     public static final class Contact {
@@ -161,13 +162,6 @@ public final class AddressBook {
     }
 
     private static String normalizeUsername(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String value = raw.trim().replace('\n', ' ').replace('\r', ' ');
-        if (value.length() > MAX_USERNAME_LENGTH) {
-            value = value.substring(0, MAX_USERNAME_LENGTH).trim();
-        }
-        return value;
+        return UsernameFormat.normalize(raw);
     }
 }

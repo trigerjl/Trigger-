@@ -7,6 +7,8 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.triger.poc.shared.UsernameFormat;
+
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -28,7 +30,6 @@ public final class PexManager {
     private static final String TYPE_QUERY = "PEX_QUERY";
     private static final long CACHE_TTL_MS = 60L * 60L * 1000L;
     private static final int MAX_KNOWN_PEERS = 500;
-    private static final int MAX_USERNAME_LENGTH = 32;
 
     private final Map<String, PeerInfo> peers = new ConcurrentHashMap<>();
     private final Set<String> knownPeers = ConcurrentHashMap.newKeySet();
@@ -482,14 +483,7 @@ public final class PexManager {
     }
 
     private static String normalizeUsername(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String value = raw.trim().replace('\n', ' ').replace('\r', ' ');
-        if (value.length() > MAX_USERNAME_LENGTH) {
-            value = value.substring(0, MAX_USERNAME_LENGTH).trim();
-        }
-        return value;
+        return UsernameFormat.normalize(raw);
     }
 
     private static boolean isValidEndpointId(String value) {
