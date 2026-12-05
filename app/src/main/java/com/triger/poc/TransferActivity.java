@@ -15,6 +15,8 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.button.MaterialButton;
 
+import com.triger.poc.shared.AmountFormat;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -179,15 +181,7 @@ public class TransferActivity extends AppCompatActivity {
         if (etAmount == null || etAmount.getText() == null) {
             return null;
         }
-        String raw = etAmount.getText().toString().trim().replace(',', '.');
-        if (raw.isEmpty()) {
-            return null;
-        }
-        try {
-            return new BigDecimal(raw).setScale(8, RoundingMode.HALF_UP);
-        } catch (Throwable t) {
-            return null;
-        }
+        return AmountFormat.parse(etAmount.getText().toString());
     }
 
     private void submitTransfer() {

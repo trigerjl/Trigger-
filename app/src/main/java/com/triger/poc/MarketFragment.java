@@ -31,8 +31,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.google.android.material.button.MaterialButton;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import com.triger.poc.shared.AmountFormat;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -459,17 +458,15 @@ public class MarketFragment extends Fragment {
     }
 
     private static String formatAmount(double value) {
-        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+        return AmountFormat.format(value);
     }
 
     private static String formatFiat(double value) {
-        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP)
-                .stripTrailingZeros().toPlainString();
+        return AmountFormat.formatFiat(value);
     }
 
     private static double multiply(double first, double second) {
-        return BigDecimal.valueOf(first).multiply(BigDecimal.valueOf(second))
-                .setScale(8, RoundingMode.HALF_UP).doubleValue();
+        return AmountFormat.multiply(first, second);
     }
 
     private void toast(String message) {
