@@ -2,7 +2,8 @@ package com.triger.poc;
 
 import android.util.Log;
 
-import java.nio.charset.StandardCharsets;
+import com.triger.poc.shared.LogText;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,21 +27,11 @@ public final class IrohLogUtils {
     }
 
     public static String describeAlpn(byte[] alpn) {
-        return alpn == null ? "" : new String(alpn, StandardCharsets.UTF_8);
+        return LogText.alpn(alpn);
     }
 
     public static String describeAlpns(List<byte[]> alpns) {
-        if (alpns == null || alpns.isEmpty()) {
-            return "";
-        }
-        StringBuilder result = new StringBuilder();
-        for (byte[] alpn : alpns) {
-            if (result.length() > 0) {
-                result.append(", ");
-            }
-            result.append(describeAlpn(alpn));
-        }
-        return result.toString();
+        return LogText.alpns(alpns);
     }
 
     /** Человекочитаемое описание адреса: id + relay + direct-адреса (или null). */
@@ -93,10 +84,7 @@ public final class IrohLogUtils {
 
     /** Не раскрывает содержимое сообщений в логах, оставляя только длину. */
     public static String logSnippet(String text) {
-        if (text == null) {
-            return "";
-        }
-        return "<redacted:" + text.length() + " chars>";
+        return LogText.redact(text);
     }
 
     public static void timing(String message) {
