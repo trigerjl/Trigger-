@@ -16,6 +16,7 @@ import org.web3j.crypto.Sign;
 import org.web3j.utils.Numeric;
 
 import com.triger.poc.shared.AddressFormat;
+import com.triger.poc.shared.TransferRules;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -38,8 +39,7 @@ public final class TransferManager {
     public static final double FEE_RATE = 0.01;
     public static final int MAX_MEMO_LENGTH = 100;
 
-    private static final BigDecimal FEE_MULTIPLIER = new BigDecimal("0.01");
-    private static final int AMOUNT_SCALE = 8;
+    private static final int AMOUNT_SCALE = TransferRules.AMOUNT_SCALE;
     private static final String PREFS_NAME = "triger_transfers";
     private static final String KEY_PROCESSED_IDS = "processed_ids";
     private static final Object PROCESSED_LOCK = new Object();
@@ -72,10 +72,7 @@ public final class TransferManager {
     }
 
     public static BigDecimal calculateFee(BigDecimal amount) {
-        if (amount == null || amount.signum() <= 0) {
-            return BigDecimal.ZERO;
-        }
-        return amount.multiply(FEE_MULTIPLIER).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
+        return TransferRules.calculateFee(amount);
     }
 
     public static String extractAddress(String contents) {
@@ -725,9 +722,7 @@ public final class TransferManager {
     private static String signingMessage(String id, String from, String to,
                                          BigDecimal amount, BigDecimal fee, long timestamp,
                                          String memo) {
-        String message = "TRANSFER|" + id + "|" + from + "|" + to + "|"
-                + amount.toPlainString() + "|" + fee.toPlainString() + "|" + timestamp;
-        return memo == null || memo.isEmpty() ? message : message + "|" + memo;
+        return TransferRules.signingMessage(id, from, to, amount, fee, timestamp, memo);
     }
 
     private static boolean verifySignature(String expectedAddress, String signingMessage,
