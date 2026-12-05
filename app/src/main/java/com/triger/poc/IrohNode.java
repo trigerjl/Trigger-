@@ -1761,7 +1761,7 @@ public class IrohNode {
         if (old != null) {
             old.cancel(false);
         }
-        n0OnlineTask = reconnectExec.scheduleAtFixedRate(() -> {
+        n0OnlineTask = reconnectExec.scheduleWithFixedDelay(() -> {
             if (endpoint == ep && started.get() && n0PresetApplied) {
                 requestN0Online(ep);
             }
@@ -1781,7 +1781,7 @@ public class IrohNode {
         if (old != null) {
             old.cancel(false);
         }
-        idleReconnectTask = reconnectExec.scheduleAtFixedRate(() -> {
+        idleReconnectTask = reconnectExec.scheduleWithFixedDelay(() -> {
             if (!started.get() || endpoint == null) {
                 return;
             }
