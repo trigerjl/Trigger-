@@ -17,6 +17,7 @@ import org.web3j.utils.Numeric;
 
 import com.triger.poc.shared.AddressFormat;
 import com.triger.poc.shared.TransferRules;
+import com.triger.poc.shared.WireProtocol;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -33,7 +34,7 @@ public final class TransferManager {
 
     private static final String TAG = "TransferManager";
 
-    public static final String TRANSFER_PREFIX = "__triger_transfer__";
+    public static final String TRANSFER_PREFIX = WireProtocol.TRANSFER;
     public static final String TYPE_TRANSFER = "TRANSFER";
     public static final String ACTION_BALANCE_CHANGED = "com.triger.poc.action.BALANCE_CHANGED";
     public static final double FEE_RATE = 0.01;

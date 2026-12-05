@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.triger.poc.shared.Contact;
+import com.triger.poc.shared.WireProtocol;
 
 import computer.iroh.BiStream;
 import computer.iroh.Connection;
@@ -216,53 +217,53 @@ public class IrohNode {
     }
 
     /** Запрос глобального поиска контакта по нику. */
-    static final String SEARCH_REQUEST_PREFIX = "__triger_search_req__";
+    static final String SEARCH_REQUEST_PREFIX = WireProtocol.SEARCH_REQUEST;
     /** Ответ на запрос глобального поиска контакта по нику. */
-    static final String SEARCH_RESPONSE_PREFIX = "__triger_search_res__";
+    static final String SEARCH_RESPONSE_PREFIX = WireProtocol.SEARCH_RESPONSE;
     /** Пользовательское сообщение с id для дедупликации доставки. */
-    static final String CHAT_MSG_PREFIX = "__triger_msg__";
+    static final String CHAT_MSG_PREFIX = WireProtocol.CHAT_MESSAGE;
 
-    static final String READ_RECEIPT_PREFIX = "__triger_read_receipt__";
+    static final String READ_RECEIPT_PREFIX = WireProtocol.READ_RECEIPT;
     /** Служебный пакет «собеседник печатает». */
-    static final String TYPING_START_PREFIX = "__triger_typing_start__";
+    static final String TYPING_START_PREFIX = WireProtocol.TYPING_START;
     /** Служебный пакет «собеседник перестал печатать». */
-    static final String TYPING_STOP_PREFIX = "__triger_typing_stop__";
+    static final String TYPING_STOP_PREFIX = WireProtocol.TYPING_STOP;
     /** Лёгкий пакет проверки жизни соединения (без полезной нагрузки). */
-    static final String PING_PREFIX = "__triger_ping__";
+    static final String PING_PREFIX = WireProtocol.PING;
     /** Ответ на PING (без полезной нагрузки). */
-    static final String PONG_PREFIX = "__triger_pong__";
+    static final String PONG_PREFIX = WireProtocol.PONG;
     /** SPV: запрос полного блока по индексу. */
-    static final String GET_BLOCK_REQ_PREFIX = "__triger_get_block_req__";
+    static final String GET_BLOCK_REQ_PREFIX = WireProtocol.GET_BLOCK_REQUEST;
     /** Объявление маркета. */
-    static final String MARKET_ITEM_PREFIX = "MARKET_ITEM:";
+    static final String MARKET_ITEM_PREFIX = WireProtocol.MARKET_ITEM;
     /** Подписанная новость, защищённая платой за публикацию. */
-    public static final String NEWS_BROADCAST_PREFIX = "NEWS_BROADCAST:";
+    public static final String NEWS_BROADCAST_PREFIX = WireProtocol.NEWS_BROADCAST;
 
-    public static final String MARKET_MAKER_REQ_PREFIX = "MARKET_MAKER_REQ:";
+    public static final String MARKET_MAKER_REQ_PREFIX = WireProtocol.MARKET_MAKER_REQUEST;
 
-    static final String MARKET_MAKER_RESP_PREFIX = "MARKET_MAKER_RESP:";
+    static final String MARKET_MAKER_RESP_PREFIX = WireProtocol.MARKET_MAKER_RESPONSE;
     /** Объявление P2P-обменника. */
-    static final String P2P_EXCHANGE_PREFIX = "P2P_EXCHANGE:";
+    static final String P2P_EXCHANGE_PREFIX = WireProtocol.P2P_EXCHANGE;
     /** Заявка на обмен P2P. */
-    static final String P2P_EXCHANGE_REQUEST_PREFIX = "P2P_EXCHANGE_REQUEST:";
+    static final String P2P_EXCHANGE_REQUEST_PREFIX = WireProtocol.P2P_EXCHANGE_REQUEST;
     /** Статус заявки P2P-обмена. */
-    static final String P2P_EXCHANGE_STATUS_PREFIX = "P2P_EXCHANGE_STATUS:";
+    static final String P2P_EXCHANGE_STATUS_PREFIX = WireProtocol.P2P_EXCHANGE_STATUS;
     /** Снятие объявления P2P-обменника. */
-    static final String P2P_EXCHANGE_REMOVE_PREFIX = "P2P_EXCHANGE_REMOVE:";
+    static final String P2P_EXCHANGE_REMOVE_PREFIX = WireProtocol.P2P_EXCHANGE_REMOVE;
     /** P2P-ордер на покупку или продажу TRG. */
-    static final String P2P_ORDER_PREFIX = "P2P_ORDER:";
+    static final String P2P_ORDER_PREFIX = WireProtocol.P2P_ORDER;
     /** Устаревший префикс P2P-ордера, поддерживаем для совместимости. */
-    static final String P2P_EXCHANGE_ORDER_PREFIX = "P2P_EXCHANGE_ORDER:";
+    static final String P2P_EXCHANGE_ORDER_PREFIX = WireProtocol.P2P_EXCHANGE_ORDER;
     /** Статус P2P-ордера (подтверждение фиата, расчёт). */
-    static final String P2P_EXCHANGE_ORDER_STATUS_PREFIX = "P2P_EXCHANGE_ORDER_STATUS:";
+    static final String P2P_EXCHANGE_ORDER_STATUS_PREFIX = WireProtocol.P2P_EXCHANGE_ORDER_STATUS;
     /** Спор P2P-обменника и список назначенных арбитров. */
-    static final String P2P_DISPUTE_PREFIX = "P2P_DISPUTE:";
+    static final String P2P_DISPUTE_PREFIX = WireProtocol.P2P_DISPUTE;
     /** Голос арбитра по спору. */
-    static final String P2P_DISPUTE_VOTE_PREFIX = "P2P_DISPUTE_VOTE:";
+    static final String P2P_DISPUTE_VOTE_PREFIX = WireProtocol.P2P_DISPUTE_VOTE;
     /** Итог спора после подсчёта голосов. */
-    static final String P2P_DISPUTE_STATUS_PREFIX = "P2P_DISPUTE_STATUS:";
+    static final String P2P_DISPUTE_STATUS_PREFIX = WireProtocol.P2P_DISPUTE_STATUS;
     /** Обновление цены TRG (VWAP) и сделка для синхронизации между узлами. */
-    static final String PRICE_UPDATE_PREFIX = "PRICE_UPDATE:";
+    static final String PRICE_UPDATE_PREFIX = WireProtocol.PRICE_UPDATE;
     private static final long BLOCK_CACHE_TTL_MS = 24L * 60L * 60L * 1000L;
     /** Сколько помним id входящих сообщений, чтобы не показывать дубль из P2P и Relay. */
     private static final long INCOMING_DEDUP_TTL_MS = 5L * 60L * 1000L;
