@@ -47,4 +47,18 @@ public final class TransferRules {
         }
         return fee.compareTo(calculateFee(amount)) == 0 || (burn && fee.signum() == 0);
     }
+
+    /** Знаковая сумма для истории: исходящие отрицательные, входящие положительные. */
+    public static double signedAmount(boolean outgoing, double amount) {
+        return outgoing ? -Math.abs(amount) : Math.abs(amount);
+    }
+
+    /** Сжигаемая комиссия за перевод: 1% с округлением вверх, минимум 1. */
+    public static int burnAmount(int sendAmount) {
+        if (sendAmount <= 0) {
+            return 0;
+        }
+        int fee = (int) Math.ceil(sendAmount * FEE_MULTIPLIER.doubleValue());
+        return Math.max(1, fee);
+    }
 }

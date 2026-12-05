@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.triger.poc.shared.TransferRules;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -18,7 +20,7 @@ public final class TransactionHistory {
     public static final String TYPE_BURN = "burn";
 
     // Комиссия сжигания: 1% от суммы перевода
-    public static final double BURN_RATE = 0.01;
+    public static final double BURN_RATE = TransferRules.FEE_MULTIPLIER.doubleValue();
     public static final String TYPE_SEND = "send";
     public static final String TYPE_RECEIVE = "receive";
 
@@ -63,10 +65,8 @@ public final class TransactionHistory {
 
     /** Знаковая сумма операции: исходящие всегда отрицательные, входящие положительные. */
     public static double signedAmount(String type, double amount) {
-        if (TYPE_SEND.equals(type) || TYPE_BURN.equals(type)) {
-            return -Math.abs(amount);
-        }
-        return Math.abs(amount);
+        boolean outgoing = TYPE_SEND.equals(type) || TYPE_BURN.equals(type);
+        return TransferRules.signedAmount(outgoing, amount);
     }
 
     public static void addTransaction(Context context, String type, double amount, String hash) {
@@ -135,9 +135,9 @@ public final class TransactionHistory {
         if (context == null || sendAmount <= 0) {
             return 0;
         }
-        int fee = (int) Math.ceil(sendAmount * BURN_RATE);
-        if (fee < 1) {
-            fee = 1;
+        int fee = TransferRules.burnAmount(sendAmount);
+        if (fee <= 0) {
+            return 0;
         }
         addTransaction(context, TYPE_BURN, fee);
         return fee;

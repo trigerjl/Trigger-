@@ -84,4 +84,20 @@ public class TransferRulesTest {
         assertFalse(TransferRules.hasValidFields(
                 new BigDecimal("1"), new BigDecimal("0.01"), 1L, memo, false));
     }
+
+    @Test
+    public void signedAmountDependsOnDirection() {
+        assertEquals(-5.0, TransferRules.signedAmount(true, 5.0), 0.0);
+        assertEquals(5.0, TransferRules.signedAmount(false, -5.0), 0.0);
+    }
+
+    @Test
+    public void burnAmountIsOnePercentWithMinimumOne() {
+        assertEquals(0, TransferRules.burnAmount(0));
+        assertEquals(0, TransferRules.burnAmount(-10));
+        assertEquals(1, TransferRules.burnAmount(1));
+        assertEquals(1, TransferRules.burnAmount(99));
+        assertEquals(2, TransferRules.burnAmount(101));
+        assertEquals(5, TransferRules.burnAmount(500));
+    }
 }
