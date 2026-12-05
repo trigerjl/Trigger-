@@ -5,6 +5,9 @@ import android.content.SharedPreferences;
 
 import androidx.biometric.BiometricManager;
 
+import com.triger.poc.shared.Hashing;
+import com.triger.poc.shared.PinRules;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -25,8 +28,8 @@ public final class PinManager {
     private static final String KEY_LOCK_UNTIL = "pin_lock_until";
     private static final int PIN_ITERATIONS = 210_000;
     private static final int SALT_BYTES = 16;
-    private static final int MAX_ATTEMPTS = 5;
-    private static final long BASE_LOCK_MS = 30_000L;
+    private static final int MAX_ATTEMPTS = PinRules.MAX_ATTEMPTS;
+    private static final long BASE_LOCK_MS = PinRules.BASE_LOCK_MS;
 
     private static volatile boolean unlocked = false;
 
@@ -90,9 +93,8 @@ public final class PinManager {
         int failed = prefs.getInt(KEY_FAILED_ATTEMPTS, 0) + 1;
         SharedPreferences.Editor editor = prefs.edit().putInt(KEY_FAILED_ATTEMPTS, failed);
         if (failed >= MAX_ATTEMPTS) {
-            long factor = 1L << Math.min(4, Math.max(0, failed - MAX_ATTEMPTS));
-            editor.putLong(KEY_LOCK_UNTIL, System.currentTimeMillis()
-                    + BASE_LOCK_MS * factor);
+            editor.putLong(KEY_LOCK_UNTIL, PinRules.lockUntil(
+                    System.currentTimeMillis(), failed, MAX_ATTEMPTS, BASE_LOCK_MS));
         }
         editor.apply();
         return false;
@@ -120,7 +122,8 @@ public final class PinManager {
             return 0;
         }
         SharedPreferences prefs = prefs(context);
-        return Math.max(0, MAX_ATTEMPTS - prefs.getInt(KEY_FAILED_ATTEMPTS, 0));
+        return PinRules.remainingAttempts(
+                prefs.getInt(KEY_FAILED_ATTEMPTS, 0), MAX_ATTEMPTS);
     }
 
     public static long getLockUntilMs(Context context) {
@@ -156,7 +159,7 @@ public final class PinManager {
     }
 
     public static boolean isValidPin(String pin) {
-        return pin != null && pin.matches("\\d{4,6}");
+        return PinRules.isValid(pin);
     }
 
     public static boolean isUnlocked() {
@@ -204,13 +207,7 @@ public final class PinManager {
 
     private static String sha256(String value) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                sb.append(String.format("%02x", b & 0xFF));
-            }
-            return sb.toString();
+            return Hashing.sha256Hex(value);
         } catch (Exception e) {
             return "";
         }
