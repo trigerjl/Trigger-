@@ -15,6 +15,8 @@ import org.web3j.crypto.Keys;
 import org.web3j.crypto.Sign;
 import org.web3j.utils.Numeric;
 
+import com.triger.poc.shared.AddressFormat;
+
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
@@ -22,11 +24,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Переводы TRG между кошельками с подписью и сжиганием комиссии. */
 public final class TransferManager {
@@ -41,8 +40,6 @@ public final class TransferManager {
 
     private static final BigDecimal FEE_MULTIPLIER = new BigDecimal("0.01");
     private static final int AMOUNT_SCALE = 8;
-    private static final Pattern ADDRESS_PATTERN =
-            Pattern.compile("(?i)0x[a-f0-9]{40}");
     private static final String PREFS_NAME = "triger_transfers";
     private static final String KEY_PROCESSED_IDS = "processed_ids";
     private static final Object PROCESSED_LOCK = new Object();
@@ -82,31 +79,15 @@ public final class TransferManager {
     }
 
     public static String extractAddress(String contents) {
-        if (contents == null) {
-            return "";
-        }
-        String value = contents.trim();
-        Matcher matcher = ADDRESS_PATTERN.matcher(value);
-        if (matcher.find()) {
-            return matcher.group();
-        }
-        int scheme = value.indexOf(':');
-        if (scheme >= 0 && scheme < value.length() - 1) {
-            value = value.substring(scheme + 1);
-        }
-        int query = value.indexOf('?');
-        if (query >= 0) {
-            value = value.substring(0, query);
-        }
-        return value.trim();
+        return AddressFormat.extract(contents);
     }
 
     public static boolean isValidAddress(String address) {
-        return address != null && ADDRESS_PATTERN.matcher(address.trim()).matches();
+        return AddressFormat.isValid(address);
     }
 
     public static String normalizeAddress(String address) {
-        return address == null ? "" : address.trim().toLowerCase(Locale.US);
+        return AddressFormat.normalize(address);
     }
 
     public static Result sendTransfer(Context context, String toAddress, String amountText) {
