@@ -402,9 +402,13 @@ getPeerDisplayName/getSelfEndpointId` (`:99`, `:114`, `:152`, `:243`, `:201`),
 
 ## 11. Быстрый чек-лист портирования
 
-- [ ] Вынесен `shared`-модуль с чистой логикой.
-- [ ] Введены интерфейсы хранилищ/идентичности/логирования.
+- [x] Вынесен `shared`-модуль с чистой логикой.
+- [x] Введены интерфейсы хранилищ/идентичности/логирования
+  (`KeyValueStore`, `SecureStore`, `Logger`, `IdentityProvider`, `SimIdentityProvider`).
 - [ ] Android-реализации переведены на интерфейсы без изменения поведения.
+  - [x] `KeyValueStore` внедрён в `UnreadCounter`, `AndroidLogger` — в `MarketExchangeRouter`.
+  - [x] Добавлены адаптеры `AndroidSecureStore`, `AndroidIdentityProvider`,
+    `AndroidSimIdentityProvider`; поэтапное внедрение в остальные вызовы продолжается.
 - [ ] Собран iOS XCFramework `iroh-ffi`, сгенерированы Swift-биндинги.
 - [ ] Реализован Swift `IrohTransport` с совместимым форматом кадров.
 - [ ] Ключи и PIN перенесены в Keychain.
