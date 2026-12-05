@@ -4,6 +4,7 @@ import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 
 import com.triger.poc.shared.OrderStatus;
+import com.triger.poc.shared.PaymentMethods;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,22 +24,15 @@ public final class Order {
     public static final String STATUS_CANCELLED = OrderStatus.CANCELLED;
     public static final String STATUS_REFUNDED = OrderStatus.REFUNDED;
 
-    public static final String PAYMENT_CARD = "CARD";
-    public static final String PAYMENT_SBP = "SBP";
-    public static final String PAYMENT_PHONE = "PHONE";
-    public static final String PAYMENT_PAYPAL = "PAYPAL";
-    public static final String PAYMENT_WISE = "WISE";
-    public static final String PAYMENT_OTHER = "OTHER";
+    public static final String PAYMENT_CARD = PaymentMethods.CARD;
+    public static final String PAYMENT_SBP = PaymentMethods.SBP;
+    public static final String PAYMENT_PHONE = PaymentMethods.PHONE;
+    public static final String PAYMENT_PAYPAL = PaymentMethods.PAYPAL;
+    public static final String PAYMENT_WISE = PaymentMethods.WISE;
+    public static final String PAYMENT_OTHER = PaymentMethods.OTHER;
 
     /** Способы оплаты, поддерживаемые обменником. */
-    public static final List<String> SUPPORTED_PAYMENT_METHODS =
-            java.util.Collections.unmodifiableList(java.util.Arrays.asList(
-                    PAYMENT_CARD,
-                    PAYMENT_SBP,
-                    PAYMENT_PHONE,
-                    PAYMENT_PAYPAL,
-                    PAYMENT_WISE,
-                    PAYMENT_OTHER));
+    public static final List<String> SUPPORTED_PAYMENT_METHODS = PaymentMethods.SUPPORTED;
 
     private final String id;
     private String creatorAddress;
