@@ -10,6 +10,7 @@ import org.web3j.crypto.Keys;
 import org.web3j.crypto.Sign;
 import org.web3j.utils.Numeric;
 
+import com.triger.poc.shared.BlockHashPayload;
 import com.triger.poc.shared.Hashing;
 
 import java.math.BigInteger;
@@ -39,14 +40,8 @@ public class BlockStorage {
     public static String computeBlockHash(int index, String prevHash, long timestamp,
                                           String validator, String validatorDeviceId,
                                           String validatorSimHash, String data) {
-        String input = index
-                + safe(prevHash)
-                + timestamp
-                + safe(validator)
-                + safe(validatorDeviceId)
-                + safe(validatorSimHash)
-                + safe(data);
-        return sha256Hex(input);
+        return sha256Hex(BlockHashPayload.build(
+                index, prevHash, timestamp, validator, validatorDeviceId, validatorSimHash, data));
     }
 
     public static String computeBlockHash(JSONObject obj) {
