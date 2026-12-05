@@ -9,6 +9,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import com.triger.poc.shared.Hashing;
+import com.triger.poc.shared.ValidatorSet;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -219,23 +220,23 @@ public final class ValidatorManager {
     public static boolean isLocalValidatorTurn(Context context, int blockIndex) {
         int count = getValidatorCount(context);
         int myIndex = getLocalValidatorIndex(context);
-        return myIndex >= 0 && count > 0 && (blockIndex % count == myIndex);
+        return ValidatorSet.isTurn(blockIndex, count, myIndex);
     }
 
     /** Ожидаемый device_id валидатора для индекса блока. */
     public static String getExpectedValidatorDeviceId(Context context, int blockIndex) {
         List<String> validators = getValidators(context);
-        if (validators.isEmpty() || blockIndex < 0) return "";
-        return validators.get(blockIndex % validators.size());
+        int index = ValidatorSet.expectedIndex(blockIndex, validators.size());
+        return index < 0 ? "" : validators.get(index);
     }
 
     public static boolean isAuthorizedValidatorForBlock(Context context, int blockIndex, String deviceId) {
         String dev = deviceId == null ? "" : deviceId.trim();
-        if (context == null || dev.isEmpty() || blockIndex < 0) return false;
+        if (context == null || dev.isEmpty()) return false;
         List<String> validators = getValidators(context);
-        if (validators.isEmpty()) return false;
         if (!validators.contains(dev)) return false;
-        return dev.equals(validators.get(blockIndex % validators.size()));
+        int index = ValidatorSet.expectedIndex(blockIndex, validators.size());
+        return index >= 0 && dev.equals(validators.get(index));
     }
 
     /**
@@ -371,25 +372,11 @@ public final class ValidatorManager {
     }
 
     private static List<String> normalizeValidators(List<String> validators) {
-        Set<String> unique = new LinkedHashSet<>();
-        if (validators != null) {
-            for (String validator : validators) {
-                if (validator != null && !validator.trim().isEmpty()) {
-                    unique.add(validator.trim());
-                }
-            }
-        }
-        List<String> result = new ArrayList<>(unique);
-        Collections.sort(result);
-        return result;
+        return ValidatorSet.normalize(validators);
     }
 
     private static String canonicalList(List<String> validators) {
-        StringBuilder sb = new StringBuilder();
-        for (String validator : validators) {
-            sb.append(validator).append('\n');
-        }
-        return sb.toString();
+        return ValidatorSet.canonical(validators);
     }
 
     private static String sha256Hex(String input) {
