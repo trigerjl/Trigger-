@@ -357,6 +357,9 @@
     <string name="profile_settings">Profile settings</string>
     <string name="device_strongbox_available">Hardware protection: available</string>
     <string name="device_strongbox_unavailable">Hardware protection: unavailable (emulator or old device)</string>
+    <string name="debug_secret_storage">Secret storage</string>
+    <string name="debug_secure_storage_encrypted">Encrypted (Android Keystore)</string>
+    <string name="debug_secure_storage_plaintext">PLAINTEXT FALLBACK — secrets are not encrypted</string>
     <string name="reputation_info_title">Reputation</string>
     <string name="reputation_info_message">Reputation grows from activity on the network (messaging, successful transfers). High reputation increases trust from validator nodes (PoA) and speeds up P2P connections.</string>
     <string name="profile_id_unavailable">ID unavailable</string>

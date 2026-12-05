@@ -20,8 +20,18 @@ public final class SecurePrefs {
     private static final String FILE_NAME = "triger_encrypted_prefs";
 
     private static volatile SharedPreferences instance;
+    private static volatile boolean encrypted;
 
     private SecurePrefs() {
+    }
+
+    /** true, если секреты реально хранятся в EncryptedSharedPreferences. */
+    public static boolean isEncrypted(Context context) {
+        if (context == null) {
+            return false;
+        }
+        get(context);
+        return encrypted;
     }
 
     public static SharedPreferences get(Context context) {
@@ -45,16 +55,19 @@ public final class SecurePrefs {
             MasterKey masterKey = new MasterKey.Builder(appContext)
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                     .build();
-            return EncryptedSharedPreferences.create(
+            SharedPreferences prefs = EncryptedSharedPreferences.create(
                     appContext,
                     FILE_NAME,
                     masterKey,
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            encrypted = true;
+            return prefs;
         } catch (Throwable t) {
             // Keystore может быть недоступен на отдельных прошивках/эмуляторах.
             // Не роняем приложение, но фиксируем деградацию в логах.
             Log.e(TAG, "EncryptedSharedPreferences unavailable, using plain fallback", t);
+            encrypted = false;
             return appContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE);
         }
     }

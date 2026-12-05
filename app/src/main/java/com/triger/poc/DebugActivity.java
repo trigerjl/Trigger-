@@ -63,6 +63,7 @@ public class DebugActivity extends AppCompatActivity {
     private TextView tvPoaTurn;
     private TextView tvPoaIndex;
     private TextView tvStrongBox;
+    private TextView tvSecureStorage;
     private TextView tvLogPath;
     private Button btnCopyLogs;
     private Button btnExportChatDb;
@@ -91,6 +92,7 @@ public class DebugActivity extends AppCompatActivity {
         tvPoaTurn = findViewById(R.id.tv_debug_poa_turn);
         tvPoaIndex = findViewById(R.id.tv_debug_poa_index);
         tvStrongBox = findViewById(R.id.tv_debug_strongbox);
+        tvSecureStorage = findViewById(R.id.tv_debug_secure_storage);
         tvLogPath = findViewById(R.id.tv_debug_log_path);
         btnCopyLogs = findViewById(R.id.btn_copy_logs);
         btnExportChatDb = findViewById(R.id.btn_export_chat_db);
@@ -300,6 +302,10 @@ public class DebugActivity extends AppCompatActivity {
         tvStrongBox.setText(DeviceIdentity.isStrongBoxBacked(this)
                 ? R.string.device_strongbox_available
                 : R.string.device_strongbox_unavailable);
+
+        tvSecureStorage.setText(SecurePrefs.isEncrypted(this)
+                ? R.string.debug_secure_storage_encrypted
+                : R.string.debug_secure_storage_plaintext);
 
         tvLogPath.setText(NetworkFileLogger.getLogFile(this).getAbsolutePath());
     }

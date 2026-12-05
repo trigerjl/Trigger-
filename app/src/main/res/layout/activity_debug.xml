@@ -187,6 +187,23 @@
                         android:textSize="14sp"
                         tools:text="Hardware protection: available" />
 
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="@string/debug_secret_storage"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/tv_debug_secure_storage"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="14sp"
+                        tools:text="Encrypted (Android Keystore)" />
+
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
