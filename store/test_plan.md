@@ -1,5 +1,8 @@
 # Test plan (manual, devices)
 
+Status: not run — requires physical devices (Android 8.0+ / arm64).
+Planned: 2026-12-05. Run before the next release build.
+
 ## Сеть
 - [ ] Wi-Fi → 4G: соединение восстанавливается, статус узла обновляется.
 - [ ] 4G → Wi-Fi: соединение восстанавливается, пиры переподключаются.
