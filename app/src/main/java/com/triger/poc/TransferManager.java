@@ -37,7 +37,7 @@ public final class TransferManager {
     public static final String TYPE_TRANSFER = "TRANSFER";
     public static final String ACTION_BALANCE_CHANGED = "com.triger.poc.action.BALANCE_CHANGED";
     public static final double FEE_RATE = 0.01;
-    public static final int MAX_MEMO_LENGTH = 100;
+    public static final int MAX_MEMO_LENGTH = TransferRules.MAX_MEMO_LENGTH;
 
     private static final int AMOUNT_SCALE = TransferRules.AMOUNT_SCALE;
     private static final String PREFS_NAME = "triger_transfers";
@@ -446,15 +446,8 @@ public final class TransferManager {
             BigDecimal fee = new BigDecimal(tx.optString("fee", "0"));
             long timestamp = tx.optLong("timestamp", 0L);
             String memo = tx.optString("memo", "");
-            if (amount.signum() <= 0 || timestamp <= 0L) {
-                return false;
-            }
-            if (memo.length() > MAX_MEMO_LENGTH) {
-                return false;
-            }
             boolean isBurn = Tokenomics.BURN_ADDRESS.equals(to);
-            if (fee.compareTo(calculateFee(amount)) != 0
-                    && !(isBurn && fee.signum() == 0)) {
+            if (!TransferRules.hasValidFields(amount, fee, timestamp, memo, isBurn)) {
                 return false;
             }
             String signingMessage = signingMessage(

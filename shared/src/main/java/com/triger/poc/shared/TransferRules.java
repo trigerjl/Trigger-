@@ -8,6 +8,7 @@ public final class TransferRules {
 
     public static final BigDecimal FEE_MULTIPLIER = new BigDecimal("0.01");
     public static final int AMOUNT_SCALE = 8;
+    public static final int MAX_MEMO_LENGTH = 100;
 
     private TransferRules() {
     }
@@ -27,5 +28,23 @@ public final class TransferRules {
         String message = "TRANSFER|" + id + "|" + from + "|" + to + "|"
                 + amount.toPlainString() + "|" + fee.toPlainString() + "|" + timestamp;
         return memo == null || memo.isEmpty() ? message : message + "|" + memo;
+    }
+
+    /**
+     * Проверяет скалярные поля перевода: положительная сумма, ненулевой timestamp,
+     * допустимая длина memo и корректная комиссия. Для сжигания комиссия может быть нулевой.
+     */
+    public static boolean hasValidFields(BigDecimal amount, BigDecimal fee, long timestamp,
+                                         String memo, boolean burn) {
+        if (amount == null || fee == null) {
+            return false;
+        }
+        if (amount.signum() <= 0 || timestamp <= 0L) {
+            return false;
+        }
+        if (memo != null && memo.length() > MAX_MEMO_LENGTH) {
+            return false;
+        }
+        return fee.compareTo(calculateFee(amount)) == 0 || (burn && fee.signum() == 0);
     }
 }

@@ -1,6 +1,8 @@
 package com.triger.poc.shared;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -45,5 +47,41 @@ public class TransferRulesTest {
                 "id1", "0xfrom", "0xto",
                 new BigDecimal("1"), new BigDecimal("0.01"), 7L, "");
         assertEquals("TRANSFER|id1|0xfrom|0xto|1|0.01|7", message);
+    }
+
+    @Test
+    public void validFieldsAcceptExactFee() {
+        assertTrue(TransferRules.hasValidFields(
+                new BigDecimal("100"), new BigDecimal("1.00000000"), 1L, "memo", false));
+    }
+
+    @Test
+    public void validFieldsRejectWrongFee() {
+        assertFalse(TransferRules.hasValidFields(
+                new BigDecimal("100"), new BigDecimal("2"), 1L, null, false));
+    }
+
+    @Test
+    public void validFieldsAllowZeroFeeForBurn() {
+        assertTrue(TransferRules.hasValidFields(
+                new BigDecimal("100"), BigDecimal.ZERO, 1L, null, true));
+        assertFalse(TransferRules.hasValidFields(
+                new BigDecimal("100"), BigDecimal.ZERO, 1L, null, false));
+    }
+
+    @Test
+    public void validFieldsRejectNonPositiveAmountOrTimestamp() {
+        assertFalse(TransferRules.hasValidFields(
+                BigDecimal.ZERO, BigDecimal.ZERO, 1L, null, true));
+        assertFalse(TransferRules.hasValidFields(
+                new BigDecimal("1"), new BigDecimal("0.01"), 0L, null, false));
+        assertFalse(TransferRules.hasValidFields(null, BigDecimal.ZERO, 1L, null, true));
+    }
+
+    @Test
+    public void validFieldsRejectTooLongMemo() {
+        String memo = new String(new char[TransferRules.MAX_MEMO_LENGTH + 1]).replace('\0', 'x');
+        assertFalse(TransferRules.hasValidFields(
+                new BigDecimal("1"), new BigDecimal("0.01"), 1L, memo, false));
     }
 }
