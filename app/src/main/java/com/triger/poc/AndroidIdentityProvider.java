@@ -28,6 +28,7 @@ public final class AndroidIdentityProvider implements IdentityProvider {
 
     @Override
     public byte[] sign(byte[] payload) {
+        getDeviceId();
         return DeviceIdentity.sign(payload);
     }
 }
