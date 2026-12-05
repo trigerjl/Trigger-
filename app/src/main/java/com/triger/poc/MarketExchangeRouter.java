@@ -1,7 +1,8 @@
 package com.triger.poc;
 
 import android.content.Context;
-import android.util.Log;
+
+import com.triger.poc.shared.Logger;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -19,6 +20,7 @@ final class MarketExchangeRouter {
                     "timestamp", "deviceId");
 
     private final IrohNode node;
+    private final Logger logger = new AndroidLogger();
 
     MarketExchangeRouter(IrohNode node) {
         this.node = node;
@@ -35,7 +37,7 @@ final class MarketExchangeRouter {
         }
         String payload = IrohNode.MARKET_ITEM_PREFIX + item.toString();
         List<String> peers = node.getConnectedPeers();
-        Log.i(IrohNode.TAG, "Iroh: broadcasting market item to " + peers.size() + " peers");
+        logger.i(IrohNode.TAG, "Iroh: broadcasting market item to " + peers.size() + " peers");
         for (String peer : peers) {
             node.sendMessage(peer, payload);
         }
@@ -52,7 +54,7 @@ final class MarketExchangeRouter {
         }
         String payload = IrohNode.NEWS_BROADCAST_PREFIX + item.toString();
         List<String> peers = node.getConnectedPeers();
-        Log.i(IrohNode.TAG, "Iroh: broadcasting news to " + peers.size() + " peers");
+        logger.i(IrohNode.TAG, "Iroh: broadcasting news to " + peers.size() + " peers");
         for (String peer : peers) {
             if (!peer.equals(excludedPeer)) {
                 node.sendMessage(peer, payload);
@@ -68,12 +70,12 @@ final class MarketExchangeRouter {
         try {
             JSONObject item = new JSONObject(payload);
             boolean accepted = new NewsManager(ctx).handleIncomingNews(item);
-            Log.d("News", "News from " + from + (accepted ? " accepted" : " ignored"));
+            logger.d("News", "News from " + from + (accepted ? " accepted" : " ignored"));
             if (accepted) {
                 broadcastNewsExcept(from == null ? "" : from, item);
             }
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "News: invalid broadcast from " + from, t);
+            logger.w(IrohNode.TAG, "News: invalid broadcast from " + from, t);
         }
     }
 
@@ -99,7 +101,7 @@ final class MarketExchangeRouter {
             boolean added = new MarketManager(ctx).handleIncomingItem(item);
             node.log("Market: item from " + from + (added ? " accepted" : " ignored"));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Market: invalid item from " + from, t);
+            logger.w(IrohNode.TAG, "Market: invalid item from " + from, t);
         }
     }
 
@@ -160,7 +162,7 @@ final class MarketExchangeRouter {
             }
             node.sendMessage(from, IrohNode.MARKET_MAKER_RESP_PREFIX + response.toString());
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Market maker: invalid request from " + from, t);
+            logger.w(IrohNode.TAG, "Market maker: invalid request from " + from, t);
         }
     }
 
@@ -315,7 +317,7 @@ final class MarketExchangeRouter {
         try {
             new DisputeManager(ctx).handleIncomingDispute(new JSONObject(payload));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Dispute: invalid dispute from " + from, t);
+            logger.w(IrohNode.TAG, "Dispute: invalid dispute from " + from, t);
         }
     }
 
@@ -327,7 +329,7 @@ final class MarketExchangeRouter {
         try {
             new DisputeManager(ctx).handleIncomingDisputeVote(new JSONObject(payload));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Dispute: invalid vote from " + from, t);
+            logger.w(IrohNode.TAG, "Dispute: invalid vote from " + from, t);
         }
     }
 
@@ -339,7 +341,7 @@ final class MarketExchangeRouter {
         try {
             new DisputeManager(ctx).handleIncomingDisputeStatus(new JSONObject(payload));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Dispute: invalid status from " + from, t);
+            logger.w(IrohNode.TAG, "Dispute: invalid status from " + from, t);
         }
     }
 
@@ -353,7 +355,7 @@ final class MarketExchangeRouter {
             boolean added = new P2PExchangeManager(ctx).handleIncomingOffer(object);
             node.log("Exchange: offer from " + from + (added ? " accepted" : " ignored"));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Exchange: invalid offer from " + from, t);
+            logger.w(IrohNode.TAG, "Exchange: invalid offer from " + from, t);
         }
     }
 
@@ -367,7 +369,7 @@ final class MarketExchangeRouter {
             boolean added = new P2PExchangeManager(ctx).handleIncomingRequest(object);
             node.log("Exchange: request from " + from + (added ? " accepted" : " ignored"));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Exchange: invalid request from " + from, t);
+            logger.w(IrohNode.TAG, "Exchange: invalid request from " + from, t);
         }
     }
 
@@ -379,7 +381,7 @@ final class MarketExchangeRouter {
         try {
             new P2PExchangeManager(ctx).handleIncomingStatus(new JSONObject(payload));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Exchange: invalid status from " + from, t);
+            logger.w(IrohNode.TAG, "Exchange: invalid status from " + from, t);
         }
     }
 
@@ -394,7 +396,7 @@ final class MarketExchangeRouter {
             boolean added = network.handleIncomingExchangeOrder(from, payload);
             node.log("Exchange: order from " + from + (added ? " accepted" : " ignored"));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Exchange: invalid order from " + from, t);
+            logger.w(IrohNode.TAG, "Exchange: invalid order from " + from, t);
         }
     }
 
@@ -416,7 +418,7 @@ final class MarketExchangeRouter {
             String peerWallet = ProfileManager.getPeerWalletAddress(from);
             if (signer.isEmpty() || peerWallet.isEmpty() || !signer.equals(peerWallet)
                     || !MessageAuth.verify(update, PRICE_UPDATE_SIGN_FIELDS, signer)) {
-                Log.w(IrohNode.TAG, "Price: rejected unsigned/untrusted update from " + from);
+                logger.w(IrohNode.TAG, "Price: rejected unsigned/untrusted update from " + from);
                 return;
             }
             boolean added = new PriceOracle(ctx).applyPriceUpdate(update);
@@ -426,7 +428,7 @@ final class MarketExchangeRouter {
                 node.log("Price: update from " + from + " accepted");
             }
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Price: invalid update from " + from, t);
+            logger.w(IrohNode.TAG, "Price: invalid update from " + from, t);
         }
     }
 
@@ -440,7 +442,7 @@ final class MarketExchangeRouter {
             new ExchangeNetworkManager(ctx, exchange)
                     .handleIncomingOrderStatus(from, payload);
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Exchange: invalid order status from " + from, t);
+            logger.w(IrohNode.TAG, "Exchange: invalid order status from " + from, t);
         }
     }
 
@@ -452,7 +454,7 @@ final class MarketExchangeRouter {
         try {
             new P2PExchangeManager(ctx).handleIncomingOfferRemoved(new JSONObject(payload));
         } catch (Throwable t) {
-            Log.w(IrohNode.TAG, "Exchange: invalid remove from " + from, t);
+            logger.w(IrohNode.TAG, "Exchange: invalid remove from " + from, t);
         }
     }
 }
