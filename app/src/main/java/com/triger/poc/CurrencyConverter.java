@@ -8,6 +8,8 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
+import com.triger.poc.shared.PriceMath;
+
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -365,6 +367,6 @@ public final class CurrencyConverter {
     }
 
     private static boolean isValid(double value) {
-        return value > 0.0 && !Double.isNaN(value) && !Double.isInfinite(value);
+        return PriceMath.isValid(value);
     }
 }

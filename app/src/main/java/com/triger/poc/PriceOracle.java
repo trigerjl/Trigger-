@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.triger.poc.shared.PriceMath;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -179,10 +181,7 @@ public class PriceOracle {
         }
         double first = history.get(0).price;
         double last = history.get(history.size() - 1).price;
-        if (!isValid(first) || !isValid(last)) {
-            return null;
-        }
-        return (last - first) / first * 100.0;
+        return PriceMath.changePercent(first, last);
     }
 
     public void cleanOldTrades() {
@@ -384,7 +383,7 @@ public class PriceOracle {
     }
 
     private static boolean isValid(double value) {
-        return value > 0.0 && !Double.isNaN(value) && !Double.isInfinite(value);
+        return PriceMath.isValid(value);
     }
 
     public static final class PricePoint {
