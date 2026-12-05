@@ -3,18 +3,20 @@ package com.triger.poc;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.triger.poc.shared.ReputationLevels;
+
 /**
  * Очки доверия валидаторов. Хранятся локально в SharedPreferences
  * "triger_reputation" по ключу "reputation_<sim_hash>".
  */
 public final class ReputationManager {
 
-    public static final String LEVEL_NEWBIE = "newbie";
-    public static final String LEVEL_RELIABLE = "reliable";
-    public static final String LEVEL_EXPERT = "expert";
+    public static final String LEVEL_NEWBIE = ReputationLevels.NEWBIE;
+    public static final String LEVEL_RELIABLE = ReputationLevels.RELIABLE;
+    public static final String LEVEL_EXPERT = ReputationLevels.EXPERT;
 
     /** Штраф узлу без аппаратной защиты ключа (StrongBox). */
-    public static final int STRONGBOX_PENALTY = -10;
+    public static final int STRONGBOX_PENALTY = ReputationLevels.STRONGBOX_PENALTY;
 
     private static final String PREFS_NAME = "triger_reputation";
     private static final String KEY_PREFIX = "reputation_";
@@ -55,23 +57,17 @@ public final class ReputationManager {
         if (context == null) {
             return levelFor(points);
         }
-        if (points >= 500) {
+        if (points >= ReputationLevels.EXPERT_THRESHOLD) {
             return context.getString(R.string.reputation_level_expert);
         }
-        if (points >= 100) {
+        if (points >= ReputationLevels.RELIABLE_THRESHOLD) {
             return context.getString(R.string.reputation_level_reliable);
         }
         return context.getString(R.string.reputation_level_newbie);
     }
 
     public static String levelFor(int points) {
-        if (points >= 500) {
-            return LEVEL_EXPERT;
-        }
-        if (points >= 100) {
-            return LEVEL_RELIABLE;
-        }
-        return LEVEL_NEWBIE;
+        return ReputationLevels.levelFor(points);
     }
 
     /**
