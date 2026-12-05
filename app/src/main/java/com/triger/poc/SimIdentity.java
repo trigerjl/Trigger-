@@ -6,8 +6,7 @@ import android.content.SharedPreferences;
 import android.telephony.TelephonyManager;
 import android.util.Log;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import com.triger.poc.shared.Hashing;
 
 /**
  * Идентичность SIM-карты для PoA ("одна SIM = один узел").
@@ -134,13 +133,7 @@ public final class SimIdentity {
 
     private static String sha256Hex(String value) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(bytes.length * 2);
-            for (byte b : bytes) {
-                sb.append(String.format("%02x", b & 0xff));
-            }
-            return sb.toString();
+            return Hashing.sha256Hex(value);
         } catch (Exception e) {
             Log.w(TAG, "failed to hash ICCID", e);
             return "";

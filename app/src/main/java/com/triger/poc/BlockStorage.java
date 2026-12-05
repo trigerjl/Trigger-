@@ -10,9 +10,10 @@ import org.web3j.crypto.Keys;
 import org.web3j.crypto.Sign;
 import org.web3j.utils.Numeric;
 
+import com.triger.poc.shared.Hashing;
+
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 
 public class BlockStorage {
     private static final String TAG = "BlockStorage";
@@ -187,13 +188,7 @@ public class BlockStorage {
 
     private static String sha256Hex(String input) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder("0x");
-            for (byte b : bytes) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
+            return Hashing.sha256Hex0x(input);
         } catch (Exception e) {
             Log.w(TAG, "SHA-256 unavailable", e);
             return "";

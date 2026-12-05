@@ -13,7 +13,7 @@ import androidx.annotation.RequiresApi;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
-import java.security.MessageDigest;
+import com.triger.poc.shared.Hashing;
 import java.security.PublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.util.ArrayList;
@@ -105,8 +105,7 @@ public final class DeviceIdentity {
                 return null;
             }
 
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return bytesToHex(digest.digest(publicKey.getEncoded()));
+            return Hashing.sha256Hex(publicKey.getEncoded());
         } catch (Throwable t) {
             Log.w(TAG, "keystore key generation failed", t);
             return null;
@@ -294,13 +293,6 @@ public final class DeviceIdentity {
     }
 
     private static String bytesToHex(byte[] bytes) {
-        if (bytes == null) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder(bytes.length * 2);
-        for (byte b : bytes) {
-            sb.append(String.format("%02x", b & 0xff));
-        }
-        return sb.toString();
+        return Hashing.hex(bytes);
     }
 }
