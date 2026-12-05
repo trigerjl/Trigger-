@@ -49,12 +49,10 @@ import computer.iroh.EndpointBuilder;
 import computer.iroh.EndpointId;
 import computer.iroh.GossipNode;
 import computer.iroh.HomeRelayCallback;
-import computer.iroh.IrohErrorKind;
 import computer.iroh.Incoming;
 import computer.iroh.IrohAndroid;
 import computer.iroh.IrohException;
 import computer.iroh.NetworkChangeCallback;
-import computer.iroh.PathSnapshot;
 import computer.iroh.RecvStream;
 import computer.iroh.RelayMode;
 import computer.iroh.SecretKey;
@@ -196,7 +194,7 @@ public class IrohNode {
             "https://euc1-1.relay.n0.iroh.link";
 
     /** Настроенный relay URL или пустая строка. */
-    private static String configuredSeedRelayUrl() {
+    static String configuredSeedRelayUrl() {
         return HARDCODED_SEED_RELAY_URL == null
                 ? "" : HARDCODED_SEED_RELAY_URL.trim();
     }
@@ -267,11 +265,9 @@ public class IrohNode {
     /** Сколько помним id входящих сообщений, чтобы не показывать дубль из P2P и Relay. */
     private static final long INCOMING_DEDUP_TTL_MS = 5L * 60L * 1000L;
     private static final int INCOMING_DEDUP_MAX = 512;
-    private static final String DISCOVERY_PREFS = "triger_iroh_discovery";
+    static final String DISCOVERY_PREFS = "triger_iroh_discovery";
     /** Endpoint ID -> применяемая рамка профиля из профиля пира. */
     private static final String KEY_PEER_FRAMES = "peer_frames";
-    /** Кэш адресов пиров (relay + direct IP:port) для fallback без DNS. */
-    private static final String KEY_KNOWN_ADDRS = "known_addrs";
     private static final String KEY_PEX_BOOTSTRAP = "pex_bootstrap_peers";
     private static final long PEX_RELAY_RETRY_MS = 30_000L;
     private static final int MAX_USERNAME_LENGTH = 32;
@@ -280,18 +276,8 @@ public class IrohNode {
     private static final String KEY_SECRET = "secret_key";
     private static final long DISCOVERY_INTERVAL_MS = 15000L;
 
-    /** Таймаут Relay handshake при установке соединения с пиром. */
-    private static final long RELAY_CONNECT_TIMEOUT_MS = 30000L;
-    /** Таймаут одной попытки установки соединения с пиром. */
-    private static final long CONNECT_TIMEOUT_MS = RELAY_CONNECT_TIMEOUT_MS;
-    /** Быстрый таймаут первой попытки по известному прямому IP. */
-    private static final long DIRECT_CONNECT_TIMEOUT_MS = 5000L;
     /** Таймаут завершения входящего handshake. */
     private static final long ACCEPT_CONNECT_TIMEOUT_MS = 30000L;
-    /** Сколько раз повторять dial через Relay. */
-    private static final int RELAY_DIAL_ATTEMPTS = 2;
-    /** Пауза между повторными попытками dial через Relay. */
-    private static final long RELAY_DIAL_RETRY_DELAY_MS = 1500L;
     /** Период таймера автоматического переподключения после потери связи. */
     private static final long RECONNECT_INTERVAL_MS = 10000L;
     /** Сколько пиров пробовать переподключить за один тик таймера. */
@@ -302,10 +288,8 @@ public class IrohNode {
     private static final long HEARTBEAT_CELLULAR_INTERVAL_MS = 10000L;
     /** Сколько подряд пингов без PONG допустимо перед переподключением. */
     private static final int MAX_MISSED_PONGS = 2;
-    /** Сколько неудачных Dial подряд считает пир мёртвым. */
-    private static final int MAX_CONSECUTIVE_DIAL_FAILURES = 3;
 
-    private static byte[] alpnBytes() {
+    static byte[] alpnBytes() {
         return ALPN.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -321,23 +305,19 @@ public class IrohNode {
     private final CopyOnWriteArrayList<OnProfileListener> profileListeners = new CopyOnWriteArrayList<>();
     /** Кэш декодированных аватаров пиров, ключ — строка base64 (сам инвалидируется). */
     private final Map<String, Bitmap> peerAvatarCache = new ConcurrentHashMap<>();
-    private final Map<String, Connection> connections = new ConcurrentHashMap<>();
+    private PeerConnectionManager connectionManager = new PeerConnectionManager(this);
     /** id уже доставленных сообщений: защита от дубля P2P + Relay. */
     private final Map<String, Long> incomingMessageIds = new ConcurrentHashMap<>();
-    private final Map<String, KnownAddr> knownAddrs = new ConcurrentHashMap<>();
-    private final AtomicBoolean knownAddrsLoaded = new AtomicBoolean(false);
     /** Endpoint ID -> id купленной и применённой рамки профиля. */
     private final Map<String, String> peerFrames = new ConcurrentHashMap<>();
     private final PexManager pexManager = new PexManager();
     private BlockManager blockManager = new BlockManager();
     private ChainSyncManager chainSyncManager;
     private final Map<Integer, CachedBlock> blockCache = new ConcurrentHashMap<>();
-    private final Map<String, AtomicInteger> dialFailureCounts = new ConcurrentHashMap<>();
     private final Map<String, Long> lastPingAtMs = new ConcurrentHashMap<>();
     private final Map<String, Long> lastPongAtMs = new ConcurrentHashMap<>();
     private final Map<String, Integer> missedPongCounts = new ConcurrentHashMap<>();
     private final Set<String> connectingPeers = ConcurrentHashMap.newKeySet();
-    private final Set<String> dialingPeers = ConcurrentHashMap.newKeySet();
     /** Пиры, через которые приложение ходит как через relay-мост. */
     private final Set<String> relayPeers = ConcurrentHashMap.newKeySet();
     private final ExecutorService ioExec = Executors.newCachedThreadPool();
@@ -772,8 +752,7 @@ public class IrohNode {
             n0OnlineRequested.set(false);
             ensureDefaultUsername(appCtx);
             loadPeerFrames();
-            loadKnownAddrs();
-            connections.clear();
+            connectionManager.reset(endpoint);
             started.set(true);
             refreshSelfDirectAddresses(endpoint);
             startAcceptLoop(endpoint);
@@ -852,45 +831,12 @@ public class IrohNode {
      * или живой IP-путь в Iroh-соединении (не relay). В этом случае Relay не нужен.
      */
     public boolean hasActiveDirectP2PConnection() {
-        if (P2PNode.getInstance().getConnectedPeers() > 0) {
-            return true;
-        }
-        for (Connection connection : connections.values()) {
-            if (!isConnectionAlive(connection)) {
-                continue;
-            }
-            try {
-                for (PathSnapshot path : connection.paths()) {
-                    if (path.isIp()) {
-                        return true;
-                    }
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "Network: failed to read connection paths: " + t);
-            }
-        }
-        return false;
+        return connectionManager.hasActiveDirectP2PConnection();
     }
 
     /** Установлено ли с пиром прямое IP-соединение (не через Relay). */
     public boolean isDirectPeer(String peerEndpointId) {
-        if (peerEndpointId == null) {
-            return false;
-        }
-        Connection connection = connections.get(peerEndpointId.trim());
-        if (!isConnectionAlive(connection)) {
-            return false;
-        }
-        try {
-            for (PathSnapshot path : connection.paths()) {
-                if (path.isIp()) {
-                    return true;
-                }
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Network: failed to read peer paths: " + t);
-        }
-        return false;
+        return connectionManager.isDirectPeer(peerEndpointId);
     }
 
     private static void sleepQuietly(long millis) {
@@ -1135,7 +1081,7 @@ public class IrohNode {
                 return;
             }
             String remote = conn.remoteId().toString();
-            connections.put(remote, conn);
+            connectionManager.putConnection(remote, conn);
             NetworkFileLogger.log("IrohNode", "P2P connect (incoming): " + remote);
             if (pexManager.addKnownPeer(remote)) {
                 pexManager.persistKnownPeers();
@@ -1174,7 +1120,7 @@ public class IrohNode {
     }
 
     private void readLoop(Connection conn, String remote) {
-        while (connections.get(remote) == conn) {
+        while (connectionManager.getConnection(remote) == conn) {
             try {
                 BiStream bi = IrohIo.acceptBi(conn);
                 if (bi == null) {
@@ -1189,7 +1135,7 @@ public class IrohNode {
                     bi.close();
                 }
             } catch (Throwable t) {
-                if (connections.get(remote) == conn) {
+                if (connectionManager.getConnection(remote) == conn) {
                     Log.w(TAG, "Iroh: receive loop ended for " + remote + ": " + t);
                     try {
                         Log.e(TAG, "Stability: error = "
@@ -1690,37 +1636,11 @@ public class IrohNode {
     }
 
     private void rememberTopicPeerAddressing(String peer) {
-        rememberPeerAddressing(peer, "Radar");
+        connectionManager.rememberPeerAddressing(peer, "Radar");
     }
 
     void rememberPexPeerAddressing(String peer) {
-        rememberPeerAddressing(peer, "PEX");
-    }
-
-    private void rememberPeerAddressing(String peer, String source) {
-        Endpoint ep = endpoint;
-        if (ep == null || !isValidEndpointId(peer)) {
-            return;
-        }
-        ioExec.submit(() -> {
-            try {
-                EndpointId peerId = EndpointId.Companion.fromString(peer);
-                EndpointAddr addr = lookupRemoteAddr(ep, peerId);
-                if (addr == null) {
-                    addr = buildRelayFallback(peerId);
-                } else {
-                    addr = ensureConfiguredRelay(peerId, addr);
-                }
-                if (addr == null) {
-                    Log.w(source, "No addressing saved for " + peer);
-                    return;
-                }
-                rememberAddr(addr);
-                Log.i(source, "Saved peer addressing: " + peer + " -> " + IrohLogUtils.describeAddr(addr));
-            } catch (Throwable t) {
-                Log.w(source, "Failed to save peer addressing for " + peer + ": " + t);
-            }
-        });
+        connectionManager.rememberPeerAddressing(peer, "PEX");
     }
 
     public boolean isTopicDiscoveryRunning() {
@@ -2134,8 +2054,7 @@ public class IrohNode {
                 continue;
             }
             changed |= pexManager.addKnownPeer(peer);
-            Connection existing = connections.get(peer);
-            if (existing != null && isConnectionAlive(existing)) {
+            if (connectionManager.isChannelOpen(peer)) {
                 continue;
             }
             if (!connectingPeers.add(peer)) {
@@ -2143,7 +2062,7 @@ public class IrohNode {
             }
             ioExec.submit(() -> {
                 try {
-                    getOrConnect(peer);
+                    connectionManager.getOrConnect(peer);
                 } catch (Throwable t) {
                     Log.d(TAG, "Bootstrap: auto-connect failed for " + peer + ": " + t);
                 } finally {
@@ -2206,7 +2125,7 @@ public class IrohNode {
         for (String peer : pexManager.getKnownPeers()) {
             addPexPeerTarget(peers, peer);
         }
-        for (String peer : knownAddrs.keySet()) {
+        for (String peer : connectionManager.getKnownAddressPeers()) {
             addPexPeerTarget(peers, peer);
         }
         for (String peer : getConnectedPeers()) {
@@ -2284,7 +2203,7 @@ public class IrohNode {
                 return;
             }
             try {
-                Connection conn = getOrConnect(peer, true);
+                Connection conn = connectionManager.getOrConnect(peer);
                 sendPexAnnounceTo(peer);
                 Log.i(TAG, "Chat: connected to " + peer + " via " + IrohLogUtils.describeAlpn(conn.alpn())
                         + " (" + IrohLogUtils.describeConnectionRoute(conn) + ")");
@@ -2323,8 +2242,8 @@ public class IrohNode {
             if (peer.equals(endpointId)) {
                 continue;
             }
-            Connection existing = connections.get(peer);
-            if (existing != null && isConnectionAlive(existing)) {
+            Connection existing = connectionManager.getConnection(peer);
+            if (existing != null && PeerConnectionManager.isConnectionAlive(existing)) {
                 continue;
             }
             if (!connectingPeers.add(peer)) {
@@ -2333,7 +2252,7 @@ public class IrohNode {
             attempts++;
             ioExec.submit(() -> {
                 try {
-                    getOrConnect(peer);
+                    connectionManager.getOrConnect(peer);
                 } catch (Throwable t) {
                     Log.d(TAG, "Iroh: discovery connect failed for " + peer + ": " + t);
                 } finally {
@@ -2395,8 +2314,7 @@ public class IrohNode {
             return;
         }
         for (String peer : batch) {
-            Connection existing = connections.get(peer);
-            if (existing != null && isConnectionAlive(existing)) {
+            if (connectionManager.isChannelOpen(peer)) {
                 reconnectPeers.remove(peer);
                 continue;
             }
@@ -2405,7 +2323,7 @@ public class IrohNode {
             }
             ioExec.submit(() -> {
                 try {
-                    getOrConnect(peer, true);
+                    connectionManager.getOrConnect(peer);
                     reconnectPeers.remove(peer);
                     Log.i(TAG, "Iroh: reconnected to " + peer);
                 } catch (Throwable t) {
@@ -2461,29 +2379,8 @@ public class IrohNode {
         return false;
     }
 
-    private void clearDialFailures(String peerEndpointId) {
-        if (peerEndpointId != null) {
-            dialFailureCounts.remove(peerEndpointId.trim());
-        }
-    }
-
     /** После трёх подряд неудачных Dial пир считается мёртвым и убирается из кэшей. */
-    private void recordDialFailure(String peerEndpointId) {
-        String peer = peerEndpointId == null ? "" : peerEndpointId.trim();
-        if (peer.isEmpty()) {
-            return;
-        }
-        int failures = dialFailureCounts.compute(peer, (key, counter) -> {
-            AtomicInteger value = counter == null ? new AtomicInteger() : counter;
-            value.incrementAndGet();
-            return value;
-        }).get();
-        if (failures < MAX_CONSECUTIVE_DIAL_FAILURES) {
-            Log.w(TAG, "Dial: failure " + failures + "/" + MAX_CONSECUTIVE_DIAL_FAILURES
-                    + " for " + peer);
-            return;
-        }
-        dialFailureCounts.remove(peer);
+    void onDialFailureLimit(String peer, int failures) {
         pexManager.removePeer(peer);
         reconnectPeers.remove(peer);
         lastPingAtMs.remove(peer);
@@ -2491,90 +2388,6 @@ public class IrohNode {
         missedPongCounts.remove(peer);
         Log.w(TAG, "Dial: removed unreachable peer " + peer + " after "
                 + failures + " consecutive failures");
-    }
-
-    /** Загружает сохранённые адреса пиров, чтобы fallback работал после холодного старта. */
-    private void loadKnownAddrs() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            String raw = ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .getString(KEY_KNOWN_ADDRS, "");
-            if (raw != null && !raw.isEmpty()) {
-                JSONObject root = new JSONObject(raw);
-                java.util.Iterator<String> keys = root.keys();
-                int loaded = 0;
-                while (keys.hasNext()) {
-                    String peer = keys.next();
-                    if (!isValidEndpointId(peer)) {
-                        continue;
-                    }
-                    JSONObject entry = root.optJSONObject(peer);
-                    if (entry == null) {
-                        continue;
-                    }
-                    String relay = entry.optString("relay", "").trim();
-                    List<String> direct = new ArrayList<>();
-                    JSONArray array = entry.optJSONArray("direct");
-                    if (array != null) {
-                        for (int i = 0; i < array.length(); i++) {
-                            String address = array.optString(i, "").trim();
-                            if (!address.isEmpty() && address.contains(":")
-                                    && !direct.contains(address)) {
-                                direct.add(address);
-                            }
-                        }
-                    }
-                    if (relay.isEmpty() && direct.isEmpty()) {
-                        continue;
-                    }
-                    knownAddrs.put(peer.trim(), new KnownAddr(relay, direct));
-                    loaded++;
-                }
-                Log.i(TAG, "Addr cache: loaded " + loaded + " peer(s) from prefs");
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: load known addrs failed: " + t);
-        } finally {
-            knownAddrsLoaded.set(true);
-        }
-    }
-
-    /** Сохраняет knownAddrs (relay + direct) для fallback после перезапуска приложения. */
-    private void persistKnownAddrs() {
-        Context ctx = appContext;
-        if (ctx == null) {
-            return;
-        }
-        try {
-            JSONObject root = new JSONObject();
-            for (Map.Entry<String, KnownAddr> entry : knownAddrs.entrySet()) {
-                KnownAddr known = entry.getValue();
-                if (entry.getKey() == null || known == null) {
-                    continue;
-                }
-                JSONObject item = new JSONObject();
-                if (!known.relayUrl.isEmpty()) {
-                    item.put("relay", known.relayUrl);
-                }
-                if (!known.directAddresses.isEmpty()) {
-                    JSONArray array = new JSONArray();
-                    for (String address : known.directAddresses) {
-                        array.put(address);
-                    }
-                    item.put("direct", array);
-                }
-                root.put(entry.getKey(), item);
-            }
-            ctx.getSharedPreferences(DISCOVERY_PREFS, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_KNOWN_ADDRS, root.toString())
-                    .apply();
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: persist known addrs failed: " + t);
-        }
     }
 
     /** Если ник ещё не задан, сохраняем сгенерированное имя от Endpoint ID. */
@@ -2867,17 +2680,10 @@ public class IrohNode {
         }
         ioExec.submit(() -> {
             try {
-                Connection old = connections.remove(peer);
-                if (old != null) {
-                    try {
-                        old.close();
-                    } catch (Throwable ignored) {
-                        android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
-                        NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
-                    }
-                }
+                connectionManager.disconnectPeer(peer);
                 Log.i(TAG, "Heartbeat: no pong from " + peer + ", reconnecting via relay");
-                getOrConnect(peer, true, false, true, CONNECT_TIMEOUT_MS);
+                connectionManager.getOrConnect(peer, true, false, true,
+                        PeerConnectionManager.CONNECT_TIMEOUT_MS);
                 Log.i(TAG, "Heartbeat: reconnected to " + peer + " via relay");
             } catch (Throwable t) {
                 Log.w(TAG, "Heartbeat: relay reconnect failed for " + peer + ": " + t);
@@ -3112,14 +2918,6 @@ public class IrohNode {
         return from == null || from.isEmpty() ? message : message + " (" + from + ")";
     }
 
-    private static boolean isConnectionAlive(Connection conn) {
-        try {
-            return conn != null && conn.closeReason() == null;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
     /** Логирует ошибку запуска с полным стектрейсом и уведомляет listener. */
     private void failStart(String stage, Throwable t) {
         starting.set(false);
@@ -3176,15 +2974,8 @@ public class IrohNode {
         n0OnlineRequested.set(false);
         n0Online = false;
         seedRelayActive = false;
-        for (Connection c : connections.values()) {
-            try {
-                c.close();
-            } catch (Throwable ignored) {
-                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
-                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
-            }
-        }
-        connections.clear();
+        connectionManager.closeAllConnections();
+        connectionManager.setEndpoint(null);
         lastPingAtMs.clear();
         lastPongAtMs.clear();
         missedPongCounts.clear();
@@ -3252,36 +3043,11 @@ public class IrohNode {
     }
 
     public void rememberPeerAddresses(String peerEndpointId, List<String> addresses) {
-        String peer = peerEndpointId == null ? "" : peerEndpointId.trim();
-        if (!isValidEndpointId(peer) || addresses == null || addresses.isEmpty()) {
-            return;
-        }
-        KnownAddr known = knownAddrs.get(peer);
-        String relay = known == null ? "" : known.relayUrl;
-        List<String> direct = known == null
-                ? new ArrayList<>() : new ArrayList<>(known.directAddresses);
-        boolean changed = false;
-        for (String raw : addresses) {
-            String address = raw == null ? "" : raw.trim();
-            if (address.isEmpty() || !address.contains(":") || direct.contains(address)) {
-                continue;
-            }
-            if (direct.size() >= 8) {
-                break;
-            }
-            direct.add(address);
-            changed = true;
-        }
-        if (!changed) {
-            return;
-        }
-        knownAddrs.put(peer, new KnownAddr(relay, direct));
-        persistKnownAddrs();
-        Log.i(TAG, "Addr cache: peer=" + peer + " direct=" + direct);
+        connectionManager.rememberPeerAddresses(peerEndpointId, addresses);
     }
 
     public void rememberPeerAddress(String peerEndpointId, String address) {
-        rememberPeerAddresses(peerEndpointId, Collections.singletonList(address));
+        connectionManager.rememberPeerAddress(peerEndpointId, address);
     }
 
     /**
@@ -3289,18 +3055,7 @@ public class IrohNode {
      * адреса. Это позволяет сразу подключиться к пиру через Iroh, не ожидая DNS.
      */
     public void rememberPeerFromHello(String peerEndpointId, List<String> addresses) {
-        String peer = peerEndpointId == null ? "" : peerEndpointId.trim();
-        if (!isValidEndpointId(peer) || peer.equals(endpointId)) {
-            return;
-        }
-        if (addresses != null && !addresses.isEmpty()) {
-            rememberPeerAddresses(peer, addresses);
-        }
-        if (pexManager.addKnownPeer(peer)) {
-            pexManager.persistKnownPeers();
-        }
-        Log.i(TAG, "HELLO: learned peer endpoint id = " + peer
-                + ", addrs = " + (addresses == null ? "[]" : addresses));
+        connectionManager.rememberPeerFromHello(peerEndpointId, addresses);
     }
 
     /** Device ID из Android Keystore (для профиля узла). */
@@ -3328,14 +3083,7 @@ public class IrohNode {
      * Список отсортирован; мёртвые соединения пропускаются.
      */
     public List<String> getConnectedPeers() {
-        List<String> peers = new ArrayList<>();
-        for (Map.Entry<String, Connection> entry : connections.entrySet()) {
-            if (isConnectionAlive(entry.getValue())) {
-                peers.add(entry.getKey());
-            }
-        }
-        Collections.sort(peers);
-        return peers;
+        return connectionManager.getConnectedPeers();
     }
 
     /**
@@ -4043,7 +3791,7 @@ public class IrohNode {
         }
 
         // 0) Прямой адрес из mDNS/P2P — без ожидания DNS/Relay.
-        EndpointAddr knownDirect = buildDirectFallback(peerId);
+        EndpointAddr knownDirect = connectionManager.buildDirectFallback(peerId);
         if (knownDirect != null) {
             Log.i(TAG, "resolve: found via known direct " + IrohLogUtils.describeAddr(knownDirect));
             return knownDirect;
@@ -4058,9 +3806,9 @@ public class IrohNode {
             if (endpoint != ep || !started.get()) {
                 break;
             }
-            EndpointAddr a = lookupRemoteAddr(ep, peerId);
-            if (hasAddressing(a)) {
-                rememberAddr(a);
+            EndpointAddr a = connectionManager.lookupRemoteAddr(ep, peerId);
+            if (PeerConnectionManager.hasAddressing(a)) {
+                connectionManager.rememberAddr(a);
                 Log.i(TAG, "resolve: found via Pkarr/DNS " + IrohLogUtils.describeAddr(a));
                 return a;
             }
@@ -4081,10 +3829,10 @@ public class IrohNode {
         }
         long pexDeadline = System.currentTimeMillis() + PKARR_LOOKUP_TIMEOUT_MS;
         while (System.currentTimeMillis() < pexDeadline) {
-            if (hasKnownDirectAddress(target)) {
-                EndpointAddr a = buildDirectFallback(peerId);
+            if (connectionManager.hasKnownDirectAddress(target)) {
+                EndpointAddr a = connectionManager.buildDirectFallback(peerId);
                 if (a != null) {
-                    rememberAddr(a);
+                    connectionManager.rememberAddr(a);
                     Log.i(TAG, "resolve: found via PEX " + IrohLogUtils.describeAddr(a));
                     return a;
                 }
@@ -4099,11 +3847,12 @@ public class IrohNode {
         Log.i(TAG, "resolve: PEX timeout for " + target);
 
         // 3) Relay
-        EndpointAddr relayAddr = buildRelayFallback(peerId);
+        EndpointAddr relayAddr = connectionManager.buildRelayFallback(peerId);
         if (relayAddr != null) {
             try {
-                getOrConnect(target, true, false, RELAY_CONNECT_TIMEOUT_MS);
-                rememberAddr(relayAddr);
+                connectionManager.getOrConnect(target, true, false,
+                        PeerConnectionManager.RELAY_CONNECT_TIMEOUT_MS);
+                connectionManager.rememberAddr(relayAddr);
                 Log.i(TAG, "resolve: found via Relay " + IrohLogUtils.describeAddr(relayAddr));
                 return relayAddr;
             } catch (Throwable t) {
@@ -4113,18 +3862,6 @@ public class IrohNode {
 
         Log.i(TAG, "resolve: result = not found");
         throw new PeerNotFoundException(appContext, target);
-    }
-
-    private EndpointAddr lookupRemoteAddr(Endpoint ep, EndpointId peerId) {
-        try {
-            Object r = BuildersKt.runBlocking(Dispatchers.getIO(), (scope, cont) -> {
-                return ep.remoteAddr(peerId, cont);
-            });
-            return r instanceof EndpointAddr ? (EndpointAddr) r : null;
-        } catch (Throwable t) {
-            Log.w(TAG, "Iroh: remoteAddr lookup failed: " + t);
-            return null;
-        }
     }
 
     private void refreshSelfDirectAddresses(Endpoint ep) {
@@ -4232,299 +3969,6 @@ public class IrohNode {
         return result;
     }
 
-    private void rememberAddr(EndpointAddr addr) {
-        if (addr == null) {
-            return;
-        }
-        try {
-            EndpointId id = addr.id();
-            String key = id == null ? "" : id.toString();
-            String relay = addr.relayUrl();
-            List<String> direct = addr.directAddresses();
-            if (key.isEmpty()
-                    || ((relay == null || relay.isEmpty())
-                    && (direct == null || direct.isEmpty()))) {
-                return;
-            }
-            KnownAddr previous = knownAddrs.get(key);
-            String mergedRelay = relay == null || relay.isEmpty()
-                    ? (previous == null ? "" : previous.relayUrl)
-                    : relay;
-            List<String> directCopy = new ArrayList<>();
-            if (direct != null) {
-                for (String raw : direct) {
-                    String address = raw == null ? "" : raw.trim();
-                    if (!address.isEmpty() && address.contains(":")
-                            && !directCopy.contains(address)) {
-                        directCopy.add(address);
-                    }
-                }
-            }
-            // Не теряем прямой IP, полученный через mDNS/P2P, если DNS вернул
-            // только relay: он нужен для fallback при блокировке DNS.
-            if (previous != null) {
-                for (String address : previous.directAddresses) {
-                    if (!directCopy.contains(address) && directCopy.size() < 8) {
-                        directCopy.add(address);
-                    }
-                }
-            }
-            knownAddrs.put(key, new KnownAddr(mergedRelay, directCopy));
-            persistKnownAddrs();
-            Log.i(TAG, "Addr cache: " + key + " relay="
-                    + (mergedRelay.isEmpty() ? "none" : mergedRelay)
-                    + ", direct=" + directCopy);
-        } catch (Throwable t) {
-            Log.w(TAG, "Addr cache: failed to remember address: " + t);
-        }
-    }
-
-    private String firstKnownDirectAddress(String peer) {
-        if (peer == null || peer.isEmpty()) {
-            return "";
-        }
-        KnownAddr known = knownAddrs.get(peer);
-        if ((known == null || known.directAddresses.isEmpty()) && !knownAddrsLoaded.get()) {
-            loadKnownAddrs();
-            known = knownAddrs.get(peer);
-        }
-        if (known == null) {
-            return "";
-        }
-        for (String raw : known.directAddresses) {
-            String address = raw == null ? "" : raw.trim();
-            if (!address.isEmpty() && address.contains(":")) {
-                return address;
-            }
-        }
-        return "";
-    }
-
-    private boolean hasKnownDirectAddress(String peer) {
-        return !firstKnownDirectAddress(peer).isEmpty();
-    }
-
-    /**
-     * Прямой адрес пира из кэша (mDNS/P2P/DNS). Используется, когда DNS/Pkarr
-     * недоступен: connect() получает EndpointId + IP:port без TXT-резолва.
-     */
-    private EndpointAddr buildDirectFallback(EndpointId peerId) {
-        if (peerId == null) {
-            return null;
-        }
-        String peer = peerId.toString();
-        KnownAddr known = knownAddrs.get(peer);
-        if ((known == null || known.directAddresses.isEmpty()) && !knownAddrsLoaded.get()) {
-            // Страховка на случай, если fallback запрошен до загрузки кэша.
-            loadKnownAddrs();
-            known = knownAddrs.get(peer);
-        }
-        if (known == null || known.directAddresses.isEmpty()) {
-            Log.i(TAG, "Fallback: no known direct address for " + peer);
-            return null;
-        }
-        List<String> direct = new ArrayList<>();
-        for (String raw : known.directAddresses) {
-            String address = raw == null ? "" : raw.trim();
-            if (!address.isEmpty() && address.contains(":") && !direct.contains(address)) {
-                direct.add(address);
-            }
-        }
-        if (direct.isEmpty()) {
-            Log.i(TAG, "Fallback: no valid direct address for " + peer);
-            return null;
-        }
-        Log.i(TAG, "Fallback: connecting directly to " + direct.get(0));
-        if (direct.size() > 1) {
-            Log.i(TAG, "Fallback: direct candidates = " + direct);
-        }
-        return new EndpointAddr(peerId, null, direct);
-    }
-
-    private EndpointAddr buildRelayFallback(EndpointId peerId) {
-        String peer = peerId == null ? "" : peerId.toString();
-        KnownAddr known = knownAddrs.get(peer);
-        // Seed relay имеет приоритет: через него проходим NAT, когда DNS
-        // недоступен. URL задаётся отдельно от Endpoint ID (Circuit Relay).
-        String seedRelay = configuredSeedRelayUrl();
-        if (!seedRelay.isEmpty()) {
-            List<String> direct = known == null
-                    ? Collections.emptyList() : known.directAddresses;
-            Log.i(TAG, "Fallback: using seed relay for " + peer
-                    + " (" + seedRelay + ", direct=" + direct + ")");
-            return new EndpointAddr(peerId, seedRelay, direct);
-        }
-        if (known != null) {
-            Log.i(TAG, "Fallback: using known address for " + peer
-                    + " (relay=" + (known.relayUrl.isEmpty() ? "none" : known.relayUrl)
-                    + ", direct=" + known.directAddresses + ")");
-            return new EndpointAddr(peerId, known.relayUrl.isEmpty() ? null : known.relayUrl,
-                    known.directAddresses);
-        }
-        String relay = homeRelayUrl;
-        if (relay != null && !relay.isEmpty()) {
-            Log.i(TAG, "Fallback: using home relay for " + peer + " (" + relay + ")");
-            return new EndpointAddr(peerId, relay, Collections.emptyList());
-        }
-        Log.w(TAG, "Fallback: no known relay for " + peer);
-        return null;
-    }
-
-    private EndpointAddr relayOnlyAddr(EndpointId peerId, EndpointAddr addr) {
-        String relay = configuredSeedRelayUrl();
-        String key = peerId == null ? "" : peerId.toString();
-        List<String> direct = new ArrayList<>();
-        if (addr != null) {
-            try {
-                String current = addr.relayUrl();
-                if (relay.isEmpty() && current != null) {
-                    relay = current.trim();
-                }
-                List<String> currentDirect = addr.directAddresses();
-                if (currentDirect != null) {
-                    for (String raw : currentDirect) {
-                        String address = raw == null ? "" : raw.trim();
-                        if (!address.isEmpty() && address.contains(":")
-                                && !direct.contains(address)) {
-                            direct.add(address);
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "Fallback: failed to read address for relay dial: " + t);
-            }
-        }
-        KnownAddr known = knownAddrs.get(key);
-        if (relay.isEmpty() && known != null && known.relayUrl != null) {
-            relay = known.relayUrl.trim();
-        }
-        if (relay.isEmpty() && homeRelayUrl != null) {
-            relay = homeRelayUrl.trim();
-        }
-        if (direct.isEmpty() && known != null) {
-            for (String raw : known.directAddresses) {
-                String address = raw == null ? "" : raw.trim();
-                if (!address.isEmpty() && address.contains(":") && !direct.contains(address)) {
-                    direct.add(address);
-                }
-            }
-        }
-        if (relay.isEmpty() || peerId == null) {
-            return addr;
-        }
-        Log.i(TAG, "Dial: relay-forced target for " + peerId + " via " + relay
-                + ", direct=" + direct);
-        return new EndpointAddr(peerId, relay, direct);
-    }
-
-    /**
-     * Адрес пира только с relay, без прямых IP. Нужен при симметричном NAT:
-     * iroh не должен тратить бюджет соединения на недостижимые direct-адреса
-     * из Pkarr/DNS — маршрут строится исключительно через Relay.
-     */
-    private EndpointAddr buildRelayOnlyAddr(EndpointId peerId) {
-        if (peerId == null) {
-            return null;
-        }
-        String peer = peerId.toString();
-        String relay = configuredSeedRelayUrl();
-        if (relay.isEmpty()) {
-            KnownAddr known = knownAddrs.get(peer);
-            if ((known == null || known.relayUrl.isEmpty()) && !knownAddrsLoaded.get()) {
-                loadKnownAddrs();
-                known = knownAddrs.get(peer);
-            }
-            if (known != null && !known.relayUrl.isEmpty()) {
-                relay = known.relayUrl.trim();
-            }
-        }
-        if (relay.isEmpty() && homeRelayUrl != null) {
-            relay = homeRelayUrl.trim();
-        }
-        if (relay.isEmpty()) {
-            Log.w(TAG, "Relay Fallback: no relay URL for " + peer);
-            return null;
-        }
-        return new EndpointAddr(peerId, relay, Collections.emptyList());
-    }
-
-    /**
-     * Добавляет публичный relay к адресу пира, если relay ещё не указан.
-     * Это страхует от пустых Pkarr-записей: даже без direct-адресов
-     * подключение пойдёт через уже настроенный relay.
-     */
-    private EndpointAddr ensureConfiguredRelay(EndpointId peerId, EndpointAddr addr) {
-        String configured = configuredSeedRelayUrl();
-        if (peerId == null || configured.isEmpty()) {
-            return addr;
-        }
-        String relay = "";
-        List<String> direct = Collections.emptyList();
-        if (addr != null) {
-            try {
-                String currentRelay = addr.relayUrl();
-                if (currentRelay != null) {
-                    relay = currentRelay.trim();
-                }
-                List<String> currentDirect = addr.directAddresses();
-                if (currentDirect != null) {
-                    direct = currentDirect;
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "Fallback: failed to read cached address: " + t);
-            }
-        }
-        if (!relay.isEmpty()) {
-            return addr;
-        }
-        Log.i(TAG, "Fallback: adding configured relay " + configured
-                + " for " + peerId + " (direct=" + direct + ")");
-        return new EndpointAddr(peerId, configured, direct);
-    }
-
-    private static boolean hasAddressing(EndpointAddr addr) {
-        if (addr == null) {
-            return false;
-        }
-        try {
-            String relay = addr.relayUrl();
-            List<String> direct = addr.directAddresses();
-            return (relay != null && !relay.isEmpty())
-                    || (direct != null && !direct.isEmpty());
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private static final class KnownAddr {
-        final String relayUrl;
-        final List<String> directAddresses;
-
-        KnownAddr(String relayUrl, List<String> directAddresses) {
-            this.relayUrl = relayUrl;
-            this.directAddresses = Collections.unmodifiableList(
-                    new ArrayList<>(directAddresses));
-        }
-    }
-
-    /** Проверяет, является ли ошибка таймаутом (timed out / timeout / deadline). */
-    private static boolean isTimeout(Throwable t) {
-        Throwable current = t;
-        int depth = 0;
-        while (current != null && depth++ < 8) {
-            String msg = current.getMessage();
-            if (msg != null) {
-                String lower = msg.toLowerCase(java.util.Locale.ROOT);
-                if (lower.contains("timed out") || lower.contains("timeout")
-                        || lower.contains("deadline")) {
-                    return true;
-                }
-            }
-            current = current.getCause();
-        }
-        return false;
-    }
-
     private boolean enableDhtDiscovery(EndpointBuilder builder) {
         try {
             builder.applyN0();
@@ -4578,94 +4022,16 @@ public class IrohNode {
     }
 
     public void connectToPeer(String peerEndpointId) {
-        connectToPeer(peerEndpointId, null);
+        connectionManager.connectToPeer(peerEndpointId);
     }
 
     public void connectToPeer(String peerEndpointId, ConnectCallback callback) {
-        final String target = peerEndpointId == null ? "" : peerEndpointId.trim();
-        Log.i(TAG, "connect: start to " + target);
-        if (target.isEmpty()) {
-            Log.i(TAG, "connect: result = error (empty endpointId)");
-            if (callback != null) {
-                callback.onError(target, "empty endpointId");
-            }
-            return;
-        }
-        if (isChannelOpen(target)) {
-            Log.i(TAG, "connect: already connected to " + target
-                    + ", reusing existing connection");
-            if (callback != null) {
-                callback.onSuccess(target);
-            }
-            return;
-        }
-        ioExec.submit(() -> {
-            Throwable lastError = null;
-            boolean cellular = NetworkType.CELLULAR.equals(NetworkType.current(appContext));
-            String directAddress = cellular ? "" : firstKnownDirectAddress(target);
+        connectionManager.connectToPeer(peerEndpointId, callback);
+    }
 
-            // 1) Прямое подключение по известному IP (mDNS/P2P).
-            if (!directAddress.isEmpty()) {
-                Log.i(TAG, "Connect: direct to " + directAddress);
-                IrohLogUtils.timing("direct connect start: peer=" + target + ", ip=" + directAddress);
-                try {
-                    getOrConnect(target, false, true, DIRECT_CONNECT_TIMEOUT_MS);
-                    Log.i(TAG, "connect: result = success (direct) to " + target);
-                    NetworkFileLogger.log("IrohNode", "P2P connect (direct): " + target
-                            + " via " + directAddress);
-                    IrohLogUtils.timing("direct connect ok: peer=" + target + ", ip=" + directAddress);
-                    if (callback != null) {
-                        callback.onSuccess(target);
-                    }
-                    return;
-                } catch (Throwable t) {
-                    lastError = t;
-                    IrohLogUtils.timing("direct connect failed: peer=" + target + ", ip=" + directAddress);
-                    Log.w(TAG, "Connect: direct failed, falling back to Relay: " + t);
-                    NetworkFileLogger.log("IrohNode", "P2P connect fail (direct): " + target
-                            + " via " + directAddress + ": " + t);
-                }
-            } else if (cellular) {
-                IrohLogUtils.timing("LTE: direct skipped, relay first: peer=" + target);
-            }
-
-            // 2) Relay — только если прямое подключение не удалось.
-            // При симметричном NAT прямой IP недостижим, поэтому передаём в
-            // connect() EndpointAddr только с relay и без прямых адресов.
-            Log.i(TAG, "Connect: relay to " + target);
-            IrohLogUtils.timing("relay connect start: peer=" + target);
-            try {
-                getOrConnect(target, true, false, true, RELAY_CONNECT_TIMEOUT_MS);
-                Log.i(TAG, "connect: result = success (relay) to " + target);
-                NetworkFileLogger.log("IrohNode", "P2P connect (relay): " + target);
-                IrohLogUtils.timing("relay connect ok: peer=" + target);
-                if (callback != null) {
-                    callback.onSuccess(target);
-                }
-                return;
-            } catch (Throwable t) {
-                lastError = t;
-                IrohLogUtils.timing("relay connect failed: peer=" + target);
-                Log.w(TAG, "Connect: relay failed to " + target + ": " + t);
-                NetworkFileLogger.log("IrohNode", "Relay fail: connect to " + target + ": " + t);
-            }
-
-            Throwable t = lastError == null
-                    ? new IllegalStateException("connect failed") : lastError;
-            boolean timedOut = isTimeout(t);
-            Log.e(TAG, "connect: result = error to " + target
-                    + (timedOut ? " (timed out)" : "") + ": " + t, t);
-            Log.e(TAG, "Iroh: connectToPeer failed: " + target, t);
-            if (callback != null) {
-                callback.onError(target, t.getMessage() == null ? t.toString() : t.getMessage());
-            }
-            try {
-                Log.e(TAG, "Stability: connection error = " + (t.getMessage() == null ? t.toString() : t.getMessage()));
-            } catch (Exception ignored) {
-                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
-                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
-            }
-        });
+    /** Закрывает и удаляет соединение с пиром. */
+    public void disconnectPeer(String peerEndpointId) {
+        connectionManager.disconnectPeer(peerEndpointId);
     }
 
     public void sendMessage(String endpointId, String text) {
@@ -4888,262 +4254,70 @@ public class IrohNode {
     }
 
     private void sendDirect(String peer, String text) throws Exception {
-        boolean channelOpen = isChannelOpen(peer);
+        boolean channelOpen = connectionManager.isChannelOpen(peer);
         boolean cellular = NetworkType.CELLULAR.equals(NetworkType.current(appContext));
         Connection conn;
-        if (!channelOpen && !cellular && hasKnownDirectAddress(peer)) {
+        if (!channelOpen && !cellular && connectionManager.hasKnownDirectAddress(peer)) {
             // Приоритет прямого соединения: известный IP из mDNS/P2P, без Relay.
             try {
-                conn = getOrConnect(peer, false, true, DIRECT_CONNECT_TIMEOUT_MS);
+                conn = connectionManager.getOrConnect(peer, false, true,
+                        PeerConnectionManager.DIRECT_CONNECT_TIMEOUT_MS);
             } catch (Throwable directError) {
                 Log.w(TAG, "Send: direct connect failed, falling back to relay="
                         + configuredSeedRelayUrl() + ": " + directError);
-                conn = getOrConnect(peer, true, false, true, RELAY_CONNECT_TIMEOUT_MS);
+                conn = connectionManager.getOrConnect(peer, true, false, true,
+                        PeerConnectionManager.RELAY_CONNECT_TIMEOUT_MS);
             }
         } else {
             // LTE: не ждём локальный P2P-скан, идём через Relay/DNS.
-            conn = getOrConnect(peer, true);
+            conn = connectionManager.getOrConnect(peer);
         }
         sendOnConnection(peer, text, conn, "Msg");
     }
 
-    /** Есть ли живое соединение с пиром (DataChannel). */
-    private boolean isChannelOpen(String peer) {
-        Connection conn = connections.get(peer);
-        if (conn == null) {
-            return false;
+    /** Вызывается менеджером после успешного dial: выполняет handshake и read loop. */
+    void onConnectionEstablished(Connection conn, String peerEndpointId, String route) {
+        ioExec.submit(() -> readLoop(conn, peerEndpointId));
+        sendProfile(peerEndpointId);
+        sendInitialPex(peerEndpointId);
+        requestChainFromPeer(peerEndpointId);
+        sendMarketItemsTo(peerEndpointId);
+        new ExchangeNetworkManager(appContext).sendExchangeOffersTo(peerEndpointId);
+        sendPriceUpdatesTo(peerEndpointId);
+        notifyPeerConnected(peerEndpointId);
+        String dev = deviceId;
+        if (dev != null && !dev.isEmpty()) {
+            Log.i(TAG, "Iroh: connected to " + peerEndpointId + ", ALPN = " + IrohLogUtils.describeAlpn(conn.alpn())
+                    + ", route=" + route + " (device_id=" + dev + ")");
+        } else {
+            Log.i(TAG, "Iroh: connected to " + peerEndpointId + ", ALPN = " + IrohLogUtils.describeAlpn(conn.alpn())
+                    + ", route=" + route);
         }
+        NetworkFileLogger.log("IrohNode", "P2P connect (iroh): " + peerEndpointId);
         try {
-            return conn.closeReason() == null;
-        } catch (Throwable t) {
-            return false;
+            Log.i(TAG, "Stability: connected to " + peerEndpointId);
+        } catch (Exception ignored) {
+            android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
+            NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
         }
     }
 
-    private Connection getOrConnect(String peerEndpointId) throws Exception {
-        return getOrConnect(peerEndpointId, true);
+    void registerKnownPeer(String peerEndpointId) {
+        if (pexManager.addKnownPeer(peerEndpointId)) {
+            pexManager.persistKnownPeers();
+        }
     }
 
-    private Connection getOrConnect(String peerEndpointId, boolean relayFallback) throws Exception {
-        return getOrConnect(peerEndpointId, relayFallback, false, CONNECT_TIMEOUT_MS);
+    void submitIo(Runnable task) {
+        ioExec.submit(task);
     }
 
-    private Connection getOrConnect(String peerEndpointId, boolean relayFallback,
-                                    boolean preferDirect, long timeoutMs) throws Exception {
-        return getOrConnect(peerEndpointId, relayFallback, preferDirect, false, timeoutMs);
+    Context getAppContext() {
+        return appContext;
     }
 
-    private Connection getOrConnect(String peerEndpointId, boolean relayFallback,
-                                    boolean preferDirect, boolean relayOnly,
-                                    long timeoutMs) throws Exception {
-        Connection existing = connections.get(peerEndpointId);
-        if (existing != null) {
-            String reason = null;
-            try {
-                reason = existing.closeReason();
-            } catch (Throwable ignored) {
-                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
-                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
-            }
-            if (reason == null) {
-                return existing;
-            }
-            connections.remove(peerEndpointId, existing);
-        }
-        Endpoint ep = endpoint;
-        if (ep == null) {
-            throw new IllegalStateException("Iroh endpoint not started");
-        }
-        if (!dialingPeers.add(peerEndpointId)) {
-            long waitMs = Math.min(timeoutMs > 0 ? timeoutMs : CONNECT_TIMEOUT_MS, 500L);
-            long waitStart = System.currentTimeMillis();
-            while (System.currentTimeMillis() - waitStart < waitMs) {
-                sleepQuietly(50);
-                Connection pending = connections.get(peerEndpointId);
-                if (pending != null) {
-                    String pendingReason = null;
-                    try {
-                        pendingReason = pending.closeReason();
-                    } catch (Throwable ignored) {
-                        android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
-                        NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
-                    }
-                    if (pendingReason == null) {
-                        return pending;
-                    }
-                }
-                if (!dialingPeers.contains(peerEndpointId)) {
-                    break;
-                }
-            }
-            throw new IllegalStateException(
-                    "Connection attempt already in progress for " + peerEndpointId);
-        }
-        try {
-            EndpointId peerId = EndpointId.Companion.fromString(peerEndpointId);
-            EndpointAddr addr = null;
-            if (relayOnly) {
-                addr = buildRelayOnlyAddr(peerId);
-                if (addr != null) {
-                    Log.i(TAG, "Relay Fallback: connecting via relay only");
-                    NetworkFileLogger.log("IrohNode", "Relay Fallback: connecting via relay only");
-                    Log.i(TAG, "Dial: relay-only address for " + peerEndpointId
-                            + " (" + IrohLogUtils.describeAddr(addr) + ")");
-                }
-            }
-            if (addr == null && preferDirect) {
-                // Сначала пробуем известный прямой IP без Relay и DNS-ожидания.
-                addr = buildDirectFallback(peerId);
-                if (addr != null) {
-                    Log.i(TAG, "Dial: direct-first known IP for " + peerEndpointId
-                            + " (" + IrohLogUtils.describeAddr(addr) + ")");
-                }
-            }
-            if (addr == null) {
-                try {
-                    Object r = BuildersKt.runBlocking(Dispatchers.getIO(), (scope, cont) -> {
-                        return ep.remoteAddr(peerId, cont);
-                    });
-                    if (r instanceof EndpointAddr) {
-                        addr = (EndpointAddr) r;
-                    }
-                } catch (Throwable ignored) {
-                    android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
-                    NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
-                }
-                rememberAddr(addr);
-                // DNS/Pkarr не дал адреса (например, на 4G) — используем knownAddrs:
-                // relay + прямой IP из mDNS/P2P. Relay важен при переходе Wi-Fi → 4G,
-                // когда старый прямой IP уже недоступен.
-                if (!hasAddressing(addr)) {
-                    EndpointAddr knownFallback = buildRelayFallback(peerId);
-                    if (knownFallback != null) {
-                        addr = knownFallback;
-                        Log.i(TAG, "Fallback: using knownAddrs (relay + direct) for "
-                                + peerEndpointId);
-                    } else {
-                        EndpointAddr directFallback = buildDirectFallback(peerId);
-                        if (directFallback != null) {
-                            addr = directFallback;
-                        }
-                    }
-                } else if (relayFallback) {
-                    Log.i(TAG, "Fallback: using cached address for " + peerEndpointId
-                            + ", DNS retry skipped");
-                }
-                addr = ensureConfiguredRelay(peerId, addr);
-            }
-            if (addr == null) {
-                addr = new EndpointAddr(peerId, null, Collections.emptyList());
-            }
-            EndpointAddr dialAddr = addr;
-            if (relayFallback && !preferDirect) {
-                EndpointAddr relayAddr = relayOnlyAddr(peerId, addr);
-                if (relayAddr != null) {
-                    dialAddr = relayAddr;
-                }
-            }
-            byte[] alpn = alpnBytes();
-            Log.i("IrohDebug", "Dial: local ALPN = " + IrohLogUtils.describeAlpn(alpn)
-                    + ", remote = " + peerEndpointId + ", relay = " + isRelayPeer(peerEndpointId)
-                    + ", relayMode = enabled");
-            int attempts = relayFallback && !preferDirect ? RELAY_DIAL_ATTEMPTS : 1;
-            Object connObj = null;
-            Throwable lastFailure = null;
-            for (int attempt = 1; attempt <= attempts; attempt++) {
-                EndpointAddr target = dialAddr;
-                if (attempt > 1) {
-                    sleepQuietly(RELAY_DIAL_RETRY_DELAY_MS);
-                    EndpointAddr refreshed = lookupRemoteAddr(ep, peerId);
-                    if (refreshed != null) {
-                        EndpointAddr relayRefreshed = relayOnlyAddr(peerId, refreshed);
-                        if (relayRefreshed != null) {
-                            target = relayRefreshed;
-                        }
-                    }
-                }
-                Log.i(TAG, "Dial: trying to connect to " + peerEndpointId
-                        + " (" + IrohLogUtils.describeAddr(target) + "), attempt=" + attempt
-                        + "/" + attempts);
-                try {
-                    connObj = IrohIo.connectWithTimeout(ep, target, alpn,
-                            timeoutMs > 0 ? timeoutMs : CONNECT_TIMEOUT_MS);
-                    break;
-                } catch (Throwable t) {
-                    lastFailure = t;
-                    boolean alpnError = t instanceof IrohException
-                            && ((IrohException) t).isKind(IrohErrorKind.ALPN);
-                    if (alpnError) {
-                        Log.e("IrohDebug", "Dial failed: ALPN mismatch with " + peerEndpointId
-                                + ", offered=" + IrohLogUtils.describeAlpn(alpn), t);
-                        recordDialFailure(peerEndpointId);
-                        if (t instanceof Exception) {
-                            throw (Exception) t;
-                        }
-                        throw new RuntimeException(t);
-                    }
-                    Log.w(TAG, "Dial failed: " + peerEndpointId + ", attempt=" + attempt
-                            + "/" + attempts + ", retry=" + (attempt < attempts) + " -> " + t);
-                    if (attempt >= attempts) {
-                        recordDialFailure(peerEndpointId);
-                        if (t instanceof Exception) {
-                            throw (Exception) t;
-                        }
-                        throw new RuntimeException(t);
-                    }
-                }
-            }
-            if (connObj == null) {
-                recordDialFailure(peerEndpointId);
-                if (lastFailure instanceof Exception) {
-                    throw (Exception) lastFailure;
-                }
-                throw new RuntimeException(lastFailure == null
-                        ? new IllegalStateException("connect returned: " + connObj)
-                        : lastFailure);
-            }
-            if (!(connObj instanceof Connection)) {
-                IllegalStateException error =
-                        new IllegalStateException("connect returned: " + connObj);
-                Log.e(TAG, "Dial failed: " + peerEndpointId + " -> " + error);
-                recordDialFailure(peerEndpointId);
-                throw error;
-            }
-            Connection conn = (Connection) connObj;
-            String route = IrohLogUtils.describeConnectionRoute(conn);
-            connections.put(peerEndpointId, conn);
-            clearDialFailures(peerEndpointId);
-            notePongReceived(peerEndpointId);
-            if (pexManager.addKnownPeer(peerEndpointId)) {
-                pexManager.persistKnownPeers();
-            }
-            ioExec.submit(() -> readLoop(conn, peerEndpointId));
-            sendProfile(peerEndpointId);
-            sendInitialPex(peerEndpointId);
-            requestChainFromPeer(peerEndpointId);
-            sendMarketItemsTo(peerEndpointId);
-            new ExchangeNetworkManager(appContext).sendExchangeOffersTo(peerEndpointId);
-            sendPriceUpdatesTo(peerEndpointId);
-            notifyPeerConnected(peerEndpointId);
-            String dev = deviceId;
-            if (dev != null && !dev.isEmpty()) {
-                Log.i(TAG, "Iroh: connected to " + peerEndpointId + ", ALPN = " + IrohLogUtils.describeAlpn(conn.alpn())
-                        + ", route=" + route + " (device_id=" + dev + ")");
-            } else {
-                Log.i(TAG, "Iroh: connected to " + peerEndpointId + ", ALPN = " + IrohLogUtils.describeAlpn(conn.alpn())
-                        + ", route=" + route);
-            }
-            NetworkFileLogger.log("IrohNode", "P2P connect (iroh): " + peerEndpointId);
-            try {
-                Log.i(TAG, "Stability: connected to " + peerEndpointId);
-            } catch (Exception ignored) {
-                android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
-                NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
-            }
-            return conn;
-        } finally {
-            dialingPeers.remove(peerEndpointId);
-        }
+    String getHomeRelayUrl() {
+        return homeRelayUrl;
     }
 
     private static final class CachedBlock {
