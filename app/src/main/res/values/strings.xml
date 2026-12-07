@@ -801,7 +801,6 @@
     <string name="error_amount_positive">Amount must be greater than zero</string>
     <string name="error_insufficient_funds_fee">Insufficient funds including the fee</string>
     <string name="error_signing_key_unavailable">Failed to get key for signing</string>
-    <string name="error_recipient_not_found">Recipient not found on the network. Connect to a peer and try again.</string>
     <string name="error_sign_transfer">Failed to sign transfer</string>
     <string name="transfer_sent_format">Transfer sent: %1$s TRG</string>
 

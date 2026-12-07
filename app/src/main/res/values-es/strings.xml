@@ -313,7 +313,6 @@
     <string name="error_amount_positive">La cantidad debe ser mayor que cero</string>
     <string name="error_insufficient_funds_fee">Fondos insuficientes incluida la comisión</string>
     <string name="error_signing_key_unavailable">No se pudo obtener la clave para firmar</string>
-    <string name="error_recipient_not_found">Destinatario no encontrado en la red. Conéctate a un par e inténtalo de nuevo.</string>
     <string name="error_sign_transfer">No se pudo firmar la transferencia</string>
     <string name="transfer_sent_format">Transferencia enviada: %1$s TRG</string>
 

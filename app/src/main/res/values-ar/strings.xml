@@ -313,7 +313,6 @@
     <string name="error_amount_positive">يجب أن يكون المبلغ أكبر من صفر</string>
     <string name="error_insufficient_funds_fee">أموال غير كافية بما في ذلك الرسوم</string>
     <string name="error_signing_key_unavailable">تعذر الحصول على مفتاح التوقيع</string>
-    <string name="error_recipient_not_found">لم يتم العثور على المستلم في الشبكة. اتصل بقرين وحاول مرة أخرى.</string>
     <string name="error_sign_transfer">تعذر توقيع التحويل</string>
     <string name="transfer_sent_format">تم إرسال التحويل: %1$s TRG</string>
 

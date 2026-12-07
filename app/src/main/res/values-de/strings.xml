@@ -313,7 +313,6 @@
     <string name="error_amount_positive">Der Betrag muss größer als null sein</string>
     <string name="error_insufficient_funds_fee">Unzureichende Mittel einschließlich Gebühr</string>
     <string name="error_signing_key_unavailable">Schlüssel zum Signieren konnte nicht abgerufen werden</string>
-    <string name="error_recipient_not_found">Empfänger im Netzwerk nicht gefunden. Verbinde dich mit einem Peer und versuche es erneut.</string>
     <string name="error_sign_transfer">Überweisung konnte nicht signiert werden</string>
     <string name="transfer_sent_format">Überweisung gesendet: %1$s TRG</string>
 

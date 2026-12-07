@@ -827,7 +827,6 @@
     <string name="error_amount_positive">Сумма должна быть больше нуля</string>
     <string name="error_insufficient_funds_fee">Недостаточно средств с учётом комиссии</string>
     <string name="error_signing_key_unavailable">Не удалось получить ключ для подписи</string>
-    <string name="error_recipient_not_found">Получатель не найден в сети. Подключитесь к пиру и повторите.</string>
     <string name="error_sign_transfer">Не удалось подписать перевод</string>
     <string name="transfer_sent_format">Перевод отправлен: %1$s TRG</string>
 

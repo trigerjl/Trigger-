@@ -313,7 +313,6 @@
     <string name="error_amount_positive">Le montant doit être supérieur à zéro</string>
     <string name="error_insufficient_funds_fee">Fonds insuffisants, frais compris</string>
     <string name="error_signing_key_unavailable">Impossible d’obtenir la clé de signature</string>
-    <string name="error_recipient_not_found">Destinataire introuvable sur le réseau. Connectez-vous à un pair et réessayez.</string>
     <string name="error_sign_transfer">Impossible de signer le transfert</string>
     <string name="transfer_sent_format">Transfert envoyé : %1$s TRG</string>
 

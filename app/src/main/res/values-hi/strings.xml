@@ -313,7 +313,6 @@
     <string name="error_amount_positive">राशि शून्य से अधिक होनी चाहिए</string>
     <string name="error_insufficient_funds_fee">शुल्क सहित अपर्याप्त धनराशि</string>
     <string name="error_signing_key_unavailable">साइनिंग के लिए कुंजी प्राप्त करने में विफल</string>
-    <string name="error_recipient_not_found">नेटवर्क पर प्राप्तकर्ता नहीं मिला। पीयर से जुड़ें और पुनः प्रयास करें।</string>
     <string name="error_sign_transfer">ट्रांसफ़र साइन करने में विफल</string>
     <string name="transfer_sent_format">ट्रांसफ़र भेजा गया: %1$s TRG</string>
 
