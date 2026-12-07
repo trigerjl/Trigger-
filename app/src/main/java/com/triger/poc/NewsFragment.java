@@ -7,6 +7,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -33,6 +34,8 @@ public class NewsFragment extends Fragment implements NewsManager.Listener {
     private TextView emptyView;
     private EditText input;
     private MaterialButton publishButton;
+    private ProgressBar publishProgress;
+    private boolean publishing;
 
     @Nullable
     @Override
@@ -52,6 +55,7 @@ public class NewsFragment extends Fragment implements NewsManager.Listener {
         emptyView = view.findViewById(R.id.news_empty);
         input = view.findViewById(R.id.et_news_text);
         publishButton = view.findViewById(R.id.btn_news_publish);
+        publishProgress = view.findViewById(R.id.news_publish_progress);
         publishButton.setOnClickListener(v -> publish());
         NewsManager.addListener(this);
         reload();
@@ -78,34 +82,55 @@ public class NewsFragment extends Fragment implements NewsManager.Listener {
     }
 
     private void publish() {
+        if (publishing) {
+            return;
+        }
         String text = input == null || input.getText() == null
                 ? "" : input.getText().toString().trim();
         if (text.isEmpty()) {
             return;
         }
         if (!newsManager.hasPublishFee()) {
-            Toast.makeText(requireContext(), R.string.news_spam_protection,
+            Toast.makeText(requireContext(), R.string.news_publish_error_no_funds,
                     Toast.LENGTH_SHORT).show();
             return;
         }
-        publishButton.setEnabled(false);
+        setPublishing(true);
         new Thread(() -> {
-            NewsItem item = newsManager.publish(text);
+            NewsManager.PublishResult result = newsManager.publishWithResult(text);
             handler.post(() -> {
-                publishButton.setEnabled(true);
-                if (item != null) {
+                if (!isAdded()) {
+                    publishing = false;
+                    return;
+                }
+                setPublishing(false);
+                if (result != null && result.isSuccess()) {
                     if (input != null) {
                         input.setText("");
                     }
                     reload();
                     Toast.makeText(requireContext(), R.string.news_published,
                             Toast.LENGTH_SHORT).show();
+                } else if (result != null
+                        && result.status == NewsManager.PublishStatus.NO_FUNDS) {
+                    Toast.makeText(requireContext(), R.string.news_publish_error_no_funds,
+                            Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(requireContext(), R.string.news_spam_protection,
+                    Toast.makeText(requireContext(), R.string.news_publish_error_failed,
                             Toast.LENGTH_SHORT).show();
                 }
             });
         }, "news-publish").start();
+    }
+
+    private void setPublishing(boolean value) {
+        publishing = value;
+        if (publishButton != null) {
+            publishButton.setEnabled(!value);
+        }
+        if (publishProgress != null) {
+            publishProgress.setVisibility(value ? View.VISIBLE : View.GONE);
+        }
     }
 
     @Override
@@ -117,6 +142,9 @@ public class NewsFragment extends Fragment implements NewsManager.Listener {
         }
         recycler = null;
         adapter = null;
+        publishButton = null;
+        publishProgress = null;
+        publishing = false;
         super.onDestroyView();
     }
 

@@ -217,16 +217,32 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <TextView
-        android:id="@+id/tv_search_result"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:lineSpacingExtra="2dp"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="13sp"
-        android:visibility="gone"
-        tools:text="Найден: Храбрый Кот" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ProgressBar
+            android:id="@+id/search_progress"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="8dp"
+            android:indeterminateTint="@color/accent_purple"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_search_result"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:lineSpacingExtra="2dp"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="13sp"
+            android:visibility="gone"
+            tools:text="Найден: Храбрый Кот" />
+    </LinearLayout>
 
     <!-- Pager header -->
     <LinearLayout

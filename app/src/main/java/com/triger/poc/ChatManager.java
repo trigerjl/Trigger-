@@ -12,6 +12,7 @@ import android.util.Log;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Логика сообщений чата: отправка, приём, статусы доставки/прочтения,
@@ -81,6 +82,7 @@ public class ChatManager {
     private String pendingReplyPreview = "";
     private MediaPlayer audioPlayer;
     private long playingMessageId = -1L;
+    private final ConcurrentHashMap<Long, String> sendErrors = new ConcurrentHashMap<>();
 
     public ChatManager(Context context, String peerId) {
         this.context = context == null ? null : context.getApplicationContext();
@@ -129,6 +131,7 @@ public class ChatManager {
         irohNode.setOnTypingListener(null);
         listener = null;
         mainHandler.removeCallbacksAndMessages(null);
+        sendErrors.clear();
     }
 
     public long sendTextMessage(String text, String replyToId, String replyPreview) {
@@ -447,14 +450,61 @@ public class ChatManager {
         return new IrohNode.SendCallback() {
             @Override
             public void onSent(String endpointId) {
+                sendErrors.remove(messageId);
                 updateMessageStatus(messageId, ChatDatabase.STATUS_DELIVERED);
             }
 
             @Override
             public void onError(String endpointId, String error) {
+                sendErrors.put(messageId,
+                        error == null ? "" : error.trim());
                 updateMessageStatus(messageId, ChatDatabase.STATUS_FAILED);
             }
         };
+    }
+
+    public String getSendError(long messageId) {
+        String error = sendErrors.get(messageId);
+        return error == null ? "" : error;
+    }
+
+    public boolean retryTextMessage(long messageId, String text, long replyToId,
+                                    String replyPreview) {
+        String peer = currentPeer();
+        String payload = text == null ? "" : text.trim();
+        if (database == null || peer.isEmpty() || payload.isEmpty() || messageId < 0) {
+            return false;
+        }
+        sendErrors.remove(messageId);
+        updateMessageStatus(messageId, ChatDatabase.STATUS_SENDING);
+        irohNode.sendMessage(peer, payload, replyToId, replyPreview,
+                statusCallback(messageId));
+        return true;
+    }
+
+    public boolean retryVoiceMessage(long messageId, String audioPath, long replyToId,
+                                     String replyPreview) {
+        String peer = currentPeer();
+        if (database == null || peer.isEmpty()
+                || TextUtils.isEmpty(audioPath) || messageId < 0) {
+            return false;
+        }
+        byte[] audio;
+        try {
+            audio = Files.readAllBytes(new File(audioPath).toPath());
+        } catch (Throwable t) {
+            Log.w(TAG, "failed to read voice recording", t);
+            return false;
+        }
+        if (audio.length == 0) {
+            return false;
+        }
+        sendErrors.remove(messageId);
+        updateMessageStatus(messageId, ChatDatabase.STATUS_SENDING);
+        String base64 = Base64.encodeToString(audio, Base64.NO_WRAP);
+        irohNode.sendAudioMessage(peer, base64, replyToId, replyPreview,
+                statusCallback(messageId));
+        return true;
     }
 
     private void updateMessageStatus(long messageId, int status) {

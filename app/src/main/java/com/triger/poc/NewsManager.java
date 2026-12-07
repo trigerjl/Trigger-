@@ -18,6 +18,26 @@ public final class NewsManager {
         void onNewsChanged();
     }
 
+    public enum PublishStatus {
+        SUCCESS,
+        NO_FUNDS,
+        NETWORK_ERROR
+    }
+
+    public static final class PublishResult {
+        public final NewsItem item;
+        public final PublishStatus status;
+
+        private PublishResult(NewsItem item, PublishStatus status) {
+            this.item = item;
+            this.status = status;
+        }
+
+        public boolean isSuccess() {
+            return status == PublishStatus.SUCCESS && item != null;
+        }
+    }
+
     private static final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
 
     public static void addListener(Listener listener) {
@@ -62,21 +82,29 @@ public final class NewsManager {
     }
 
     public NewsItem publish(String text) {
+        return publishWithResult(text).item;
+    }
+
+    public PublishResult publishWithResult(String text) {
         String clean = text == null ? "" : text.trim();
-        if (clean.isEmpty() || !hasPublishFee()) {
-            return null;
+        if (clean.isEmpty()) {
+            return new PublishResult(null, PublishStatus.NETWORK_ERROR);
+        }
+        if (!hasPublishFee()) {
+            return new PublishResult(null, PublishStatus.NO_FUNDS);
         }
         String id = UUID.randomUUID().toString();
         TransferManager.Result burn = TransferManager.burnTokens(context,
                 "0.1", "NEWS_PUBLISH:" + id);
         if (!burn.success) {
             Log.w(TAG, "news burn failed: " + burn.message);
-            return null;
+            return new PublishResult(null, hasPublishFee()
+                    ? PublishStatus.NETWORK_ERROR : PublishStatus.NO_FUNDS);
         }
         try {
             ECKeyPair keyPair = KeyManager.getOrCreateKeyPair(context);
             if (keyPair == null) {
-                return null;
+                return new PublishResult(null, PublishStatus.NETWORK_ERROR);
             }
             NewsItem unsigned = new NewsItem(id, KeyManager.getOrCreateAddress(context),
                     IrohNode.getInstance().getLocalUsername(), clean,
@@ -86,13 +114,13 @@ public final class NewsManager {
             ChatDatabase.getInstance(context).saveNews(signed);
             IrohNode.getInstance().broadcastNews(signed.toJson());
             notifyNewsChanged();
-            return signed;
+            return new PublishResult(signed, PublishStatus.SUCCESS);
         } catch (SecureStorageUnavailableException e) {
             Log.w(TAG, "secure storage unavailable, cannot publish news", e);
-            return null;
+            return new PublishResult(null, PublishStatus.NETWORK_ERROR);
         } catch (Throwable t) {
             Log.w(TAG, "news publish failed", t);
-            return null;
+            return new PublishResult(null, PublishStatus.NETWORK_ERROR);
         }
     }
 

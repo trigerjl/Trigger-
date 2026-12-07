@@ -1662,19 +1662,21 @@ public class IrohNode {
         }
     }
 
-    public String getTopicDiscoveryStatus() {
-        if (!isTopicDiscoveryRunning()) return "Радар неактивен";
+    public String getTopicDiscoveryStatus(Context context) {
+        if (!isTopicDiscoveryRunning()) return context == null ? ""
+                : context.getString(R.string.network_radar_inactive);
         TopicSubscription sub = topicSubscription;
         if (sub != null) {
             try {
                 int count = IrohIo.discoveredPeerCount(sub);
-                return "Радар: найдено " + count;
+                return context == null ? String.valueOf(count)
+                        : context.getString(R.string.network_radar_found_format, count);
             } catch (Throwable ignored) {
                 android.util.Log.e("IrohNode", "Ignored exception in IrohNode", ignored);
                 NetworkFileLogger.log("IrohNode", "Ignored exception: " + ignored.getMessage());
             }
         }
-        return "Радар активен";
+        return context == null ? "" : context.getString(R.string.network_radar_active);
     }
 
     private void stopTopicDiscovery() {

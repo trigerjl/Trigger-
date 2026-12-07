@@ -994,4 +994,14 @@
     <string name="transfer_error_generic">Не удалось отправить перевод. Повторите попытку.</string>
     <string name="exchange_order_creating">Создание ордера…</string>
     <string name="exchange_order_create_failed">Не удалось создать ордер. Повторите попытку.</string>
+    <string name="network_connection_failed">Не удалось подключиться к сети. Проверьте интернет.</string>
+    <string name="network_radar_active">Радар активен</string>
+    <string name="network_radar_found_format">Радар: найдено %1$d</string>
+    <string name="chat_retry_title">Сообщение не отправлено</string>
+    <string name="chat_retry_message">Не отправлено. Причина: %1$s. Повторить?</string>
+    <string name="chat_retry_action">Повторить</string>
+    <string name="chat_retry_failed">Не удалось повторно отправить сообщение.</string>
+    <string name="chat_send_error_unknown">неизвестная ошибка</string>
+    <string name="news_publish_error_no_funds">Недостаточно средств: для публикации нужно 0.1 TRG.</string>
+    <string name="news_publish_error_failed">Не удалось отправить. Повторите попытку.</string>
 </resources>

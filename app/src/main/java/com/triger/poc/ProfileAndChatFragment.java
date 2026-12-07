@@ -23,6 +23,7 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -88,8 +89,10 @@ public class ProfileAndChatFragment extends Fragment {
 
     private EditText etSearchUsername;
     private TextView tvSearchResult;
+    private ProgressBar searchProgress;
     private String pendingEndpointSearchId;
     private Runnable endpointSearchTimeout;
+    private Runnable nicknameSearchTimeout;
 
     private final IrohNode.OnPeerSearchListener searchListener =
             (query, endpointId, username) -> handler.post(
@@ -239,6 +242,7 @@ public class ProfileAndChatFragment extends Fragment {
 
         etSearchUsername = view.findViewById(R.id.et_search_username);
         tvSearchResult = view.findViewById(R.id.tv_search_result);
+        searchProgress = view.findViewById(R.id.search_progress);
         MaterialButton btnSearch = view.findViewById(R.id.btn_search_username);
 
         endpointId = IrohNode.getInstance().getEndpointId();
@@ -379,6 +383,20 @@ public class ProfileAndChatFragment extends Fragment {
                 Toast.LENGTH_SHORT).show();
     }
 
+    private void setSearchProgress(boolean visible) {
+        if (searchProgress != null) {
+            searchProgress.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void scheduleNicknameSearchTimeout() {
+        if (nicknameSearchTimeout != null) {
+            handler.removeCallbacks(nicknameSearchTimeout);
+        }
+        nicknameSearchTimeout = () -> setSearchProgress(false);
+        handler.postDelayed(nicknameSearchTimeout, ENDPOINT_SEARCH_TIMEOUT_MS);
+    }
+
     private void searchByUsername() {
         if (etSearchUsername == null || tvSearchResult == null) {
             return;
@@ -387,6 +405,7 @@ public class ProfileAndChatFragment extends Fragment {
                 ? "" : etSearchUsername.getText().toString().trim();
         if (TextUtils.isEmpty(query)) {
             cancelEndpointSearch();
+            setSearchProgress(false);
             tvSearchResult.setVisibility(View.VISIBLE);
             tvSearchResult.setText(R.string.profile_enter_nickname);
             return;
@@ -413,6 +432,10 @@ public class ProfileAndChatFragment extends Fragment {
             tvSearchResult.setText(sent > 0
                     ? getString(R.string.profile_searching)
                     : getString(R.string.profile_not_found));
+            setSearchProgress(sent > 0);
+            if (sent > 0) {
+                scheduleNicknameSearchTimeout();
+            }
             return;
         }
 
@@ -426,6 +449,7 @@ public class ProfileAndChatFragment extends Fragment {
         final String target = id == null ? "" : id.trim();
         if (!IrohNode.isValidEndpointId(target)) {
             cancelEndpointSearch();
+            setSearchProgress(false);
             tvSearchResult.setVisibility(View.VISIBLE);
             tvSearchResult.setText(R.string.profile_endpoint_invalid);
             return;
@@ -433,6 +457,7 @@ public class ProfileAndChatFragment extends Fragment {
 
         cancelEndpointSearch();
         pendingEndpointSearchId = target;
+        setSearchProgress(true);
         tvSearchResult.setVisibility(View.VISIBLE);
         tvSearchResult.setText(R.string.profile_endpoint_searching);
         startEndpointSearchAttempt(target, 1);
@@ -445,6 +470,7 @@ public class ProfileAndChatFragment extends Fragment {
         if (!target.equals(pendingEndpointSearchId)) {
             return;
         }
+        setSearchProgress(true);
         tvSearchResult.setVisibility(View.VISIBLE);
         tvSearchResult.setText(R.string.profile_endpoint_searching);
 
@@ -541,6 +567,7 @@ public class ProfileAndChatFragment extends Fragment {
             return;
         }
         cancelEndpointSearch();
+        setSearchProgress(false);
         tvSearchResult.setVisibility(View.VISIBLE);
         tvSearchResult.setText(R.string.profile_endpoint_not_found);
     }
@@ -551,9 +578,15 @@ public class ProfileAndChatFragment extends Fragment {
             endpointSearchTimeout = null;
         }
         pendingEndpointSearchId = null;
+        setSearchProgress(false);
     }
 
     private void clearSearchAfterFound() {
+        if (nicknameSearchTimeout != null) {
+            handler.removeCallbacks(nicknameSearchTimeout);
+            nicknameSearchTimeout = null;
+        }
+        setSearchProgress(false);
         if (etSearchUsername != null) {
             etSearchUsername.setText("");
             etSearchUsername.clearFocus();
@@ -651,7 +684,7 @@ public class ProfileAndChatFragment extends Fragment {
                 tvPeerStatus.setText(
                         getString(R.string.profile_peers_found_format, peerCount));
             } else if (radarActive) {
-                tvPeerStatus.setText("Радар активен");
+                tvPeerStatus.setText(R.string.network_radar_active);
             } else if (connecting) {
                 tvPeerStatus.setText(R.string.profile_status_connecting);
             } else {
@@ -659,7 +692,7 @@ public class ProfileAndChatFragment extends Fragment {
             }
         }
         if (tvRelayStatus != null) {
-            String label = irohNode.getTopicDiscoveryStatus();
+            String label = irohNode.getTopicDiscoveryStatus(requireContext());
             tvRelayStatus.setText(label);
             tvRelayStatus.setTextColor(Color.parseColor(radarActive ? "#10B981" : "#94A3B8"));
             tvRelayStatus.setVisibility(View.VISIBLE);

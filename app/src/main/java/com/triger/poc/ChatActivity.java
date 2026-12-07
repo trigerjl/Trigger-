@@ -91,6 +91,10 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         void onAudioPlayClick(ChatMessage message);
     }
 
+    private interface FailedMessageClickListener {
+        void onFailedMessageClick(ChatMessage message);
+    }
+
     public static final String EXTRA_PEER_ID = "peer_id";
 
     private static volatile boolean active = false;
@@ -192,7 +196,7 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         chatManager.setListener(this);
         adapter = new MessageAdapter(peerId, ownAvatar, loadHistory(peerId),
                 this::showAddressActions, this::scrollToQuoteTarget, this::showMessageActions,
-                this::onAudioPlayClick);
+                this::onAudioPlayClick, this::showFailedMessageDialog);
         LinearLayoutManager lm = new LinearLayoutManager(this);
         lm.setStackFromEnd(true);
         recyclerMessages.setLayoutManager(lm);
@@ -520,6 +524,44 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         }
         prefs.edit().putBoolean(PREF_HAS_SEEN_SWIPE_HINT, true).apply();
         Toast.makeText(this, R.string.chat_swipe_hint, Toast.LENGTH_LONG).show();
+    }
+
+    private void showFailedMessageDialog(ChatMessage message) {
+        if (message == null || isFinishing() || isDestroyed()) {
+            return;
+        }
+        String reason = chatManager == null ? "" : chatManager.getSendError(message.dbId);
+        if (TextUtils.isEmpty(reason)) {
+            reason = getString(R.string.chat_send_error_unknown);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.chat_retry_title)
+                .setMessage(getString(R.string.chat_retry_message, reason))
+                .setPositiveButton(R.string.chat_retry_action,
+                        (dialog, which) -> retryFailedMessage(message))
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
+    private void retryFailedMessage(ChatMessage message) {
+        if (message == null || chatManager == null || isFinishing() || isDestroyed()) {
+            return;
+        }
+        boolean queued;
+        if (message.isAudio() && !TextUtils.isEmpty(message.audioPath)) {
+            queued = chatManager.retryVoiceMessage(message.dbId, message.audioPath,
+                    message.replyToId, message.replyPreview);
+        } else {
+            queued = chatManager.retryTextMessage(message.dbId, message.text,
+                    message.replyToId, message.replyPreview);
+        }
+        if (!queued) {
+            Toast.makeText(this, R.string.chat_retry_failed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (adapter != null) {
+            adapter.updateStatus(message, ChatMessage.STATUS_SENDING);
+        }
     }
 
     private void showMessageActions(ChatMessage message) {
@@ -1142,19 +1184,22 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         private final QuoteClickListener quoteClickListener;
         private final MessageLongClickListener messageLongClickListener;
         private final AudioPlayClickListener audioPlayClickListener;
+        private final FailedMessageClickListener failedMessageClickListener;
         private long playingDbId = -1L;
 
         MessageAdapter(String peerId, Bitmap ownAvatar, List<ChatMessage> initialMessages,
                        AddressClickListener addressClickListener,
                        QuoteClickListener quoteClickListener,
                        MessageLongClickListener messageLongClickListener,
-                       AudioPlayClickListener audioPlayClickListener) {
+                       AudioPlayClickListener audioPlayClickListener,
+                       FailedMessageClickListener failedMessageClickListener) {
             this.peerId = peerId;
             this.ownAvatar = ownAvatar;
             this.addressClickListener = addressClickListener;
             this.quoteClickListener = quoteClickListener;
             this.messageLongClickListener = messageLongClickListener;
             this.audioPlayClickListener = audioPlayClickListener;
+            this.failedMessageClickListener = failedMessageClickListener;
             if (initialMessages != null) {
                 messages.addAll(initialMessages);
             }
@@ -1263,6 +1308,12 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
                     messageLongClickListener.onMessageLongClick(msg);
                 }
                 return true;
+            });
+            holder.itemView.setOnClickListener(v -> {
+                if (msg.sendStatus == ChatMessage.STATUS_FAILED
+                        && failedMessageClickListener != null) {
+                    failedMessageClickListener.onFailedMessageClick(msg);
+                }
             });
         }
 

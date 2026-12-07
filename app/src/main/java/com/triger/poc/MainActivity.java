@@ -38,6 +38,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.snackbar.Snackbar;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -117,6 +118,8 @@ public class MainActivity extends AppCompatActivity {
     private static final long CHAIN_SYNC_INTERVAL_MS = 30_000L;
     private static final long SYNC_INDICATOR_TIMEOUT_MS = 15_000L;
     private static final long NETWORK_STATUS_REFRESH_MS = 2_000L;
+    private static final long NETWORK_ERROR_SNACKBAR_INTERVAL_MS = 10_000L;
+    private long lastNetworkErrorShownAt = 0L;
     private Handler chainSyncHandler;
     private boolean chainSyncLoopRunning;
     private final Runnable chainSyncRunnable = new Runnable() {
@@ -577,6 +580,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onFailed(String message) {
                 Log.e(TAG, "Iroh: ошибка — " + message);
+                runOnUiThread(MainActivity.this::showNetworkErrorSnackbar);
             }
         };
         irohNode.setListener(irohListener);
@@ -629,6 +633,22 @@ public class MainActivity extends AppCompatActivity {
         }
         String type = NetworkType.current(this);
         runOnUiThread(() -> updateNetworkType(type, true));
+    }
+
+    private void showNetworkErrorSnackbar() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastNetworkErrorShownAt < NETWORK_ERROR_SNACKBAR_INTERVAL_MS) {
+            return;
+        }
+        lastNetworkErrorShownAt = now;
+        View root = findViewById(android.R.id.content);
+        if (root == null) {
+            return;
+        }
+        Snackbar.make(root, R.string.network_connection_failed, Snackbar.LENGTH_LONG).show();
     }
 
     private void updateNetworkType(String type, boolean showToast) {

@@ -1015,4 +1015,14 @@
     <string name="transfer_error_generic">Could not send the transfer. Please try again.</string>
     <string name="exchange_order_creating">Creating order…</string>
     <string name="exchange_order_create_failed">Could not create the order. Please try again.</string>
+    <string name="network_connection_failed">Could not connect to the network. Check your internet connection.</string>
+    <string name="network_radar_active">Radar active</string>
+    <string name="network_radar_found_format">Radar: found %1$d</string>
+    <string name="chat_retry_title">Message not sent</string>
+    <string name="chat_retry_message">Not sent. Reason: %1$s. Retry?</string>
+    <string name="chat_retry_action">Retry</string>
+    <string name="chat_retry_failed">Could not resend the message.</string>
+    <string name="chat_send_error_unknown">unknown error</string>
+    <string name="news_publish_error_no_funds">Not enough funds: 0.1 TRG is required to publish.</string>
+    <string name="news_publish_error_failed">Could not send. Please try again.</string>
 </resources>
