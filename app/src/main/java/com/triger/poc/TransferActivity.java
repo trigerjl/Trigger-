@@ -8,7 +8,6 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.EditText;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -43,7 +42,7 @@ public class TransferActivity extends AppCompatActivity {
     private TextView tvTotal;
     private TextView tvPrice;
     private MaterialButton btnSend;
-    private ProgressBar transferProgress;
+    private View transferProgress;
     private ExecutorService sendExecutor;
     private boolean sending;
 
