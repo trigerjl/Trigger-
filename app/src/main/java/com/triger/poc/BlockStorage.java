@@ -12,6 +12,7 @@ import org.web3j.utils.Numeric;
 
 import com.triger.poc.shared.BlockHashPayload;
 import com.triger.poc.shared.Hashing;
+import com.triger.poc.shared.ProtocolJson;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -23,9 +24,9 @@ public class BlockStorage {
     private static final String KEY_LAST_INDEX = "last_block_index";
     private static final String KEY_SPV_MODE = "spv_mode";
     private static final String BLOCK_PREFIX = "block_";
-    public static final String FIELD_SIGNATURE = "signature";
-    public static final String FIELD_VALIDATOR_DEVICE_ID = "validator_device_id";
-    private static final String FIELD_VALIDATOR_SIM_HASH = "validator_sim_hash";
+    public static final String FIELD_SIGNATURE = ProtocolJson.Block.SIGNATURE;
+    public static final String FIELD_VALIDATOR_DEVICE_ID = ProtocolJson.Block.VALIDATOR_DEVICE_ID;
+    private static final String FIELD_VALIDATOR_SIM_HASH = ProtocolJson.Block.VALIDATOR_SIM_HASH;
 
     private final Context context;
     private final SharedPreferences prefs;
@@ -165,11 +166,15 @@ public class BlockStorage {
         }
         try {
             JSONObject header = new JSONObject();
-            header.put("index", block.optInt("index", -1));
-            header.put("prevHash", block.optString("prevHash", ""));
-            header.put("timestamp", block.optLong("timestamp", 0L));
-            header.put("hash", block.optString("hash", ""));
-            header.put("validator", block.optString("validator", ""));
+            header.put(ProtocolJson.Block.INDEX, block.optInt(ProtocolJson.Block.INDEX, -1));
+            header.put(ProtocolJson.Block.PREV_HASH,
+                    block.optString(ProtocolJson.Block.PREV_HASH, ""));
+            header.put(ProtocolJson.Block.TIMESTAMP,
+                    block.optLong(ProtocolJson.Block.TIMESTAMP, 0L));
+            header.put(ProtocolJson.Block.HASH,
+                    block.optString(ProtocolJson.Block.HASH, ""));
+            header.put(ProtocolJson.Block.VALIDATOR,
+                    block.optString(ProtocolJson.Block.VALIDATOR, ""));
             return header;
         } catch (Throwable t) {
             Log.w(TAG, "failed to build header", t);

@@ -594,6 +594,10 @@
 
     <string name="network_searching_global">Поиск узлов в глобальной сети…</string>
     <string name="network_local_format">Локальная сеть: %1$d узлов</string>
+    <string name="network_peers_format">%1$d пиров</string>
+    <string name="network_height_format">Блок #%1$d</string>
+    <string name="network_connected">Подключено</string>
+    <string name="network_synced">Синхронизировано</string>
     <string name="network_switched_format">Соединение переключено на %1$s</string>
     <string name="network_other">Другая сеть</string>
     <string name="network_none">Нет сети</string>
@@ -631,6 +635,7 @@
     <string name="notification_channel_chat_service_desc">Поддерживает соединение чата в фоне</string>
 
     <string name="error_generate_validator_key">Не удалось сгенерировать ключ валидатора</string>
+    <string name="error_secure_storage_unavailable">Защищённое хранилище недоступно, поэтому новые ключи нельзя безопасно создать. Проверьте настройки безопасности устройства и повторите попытку.</string>
     <string name="error_invalid_endpoint_id_format">Некорректный Endpoint ID: %1$s</string>
     <string name="error_peer_not_found_dns">Пир не найден в DNS</string>
     <string name="error_resolve_dns_format">Ошибка разрешения узла через DNS: %1$s</string>
@@ -980,4 +985,5 @@
     <string name="news_empty">Новостей пока нет</string>
     <string name="news_spam_protection">Для публикации нужно 0.1 TRG</string>
     <string name="news_published">Новость опубликована</string>
+    <string name="network_radar_inactive">Радар неактивен</string>
 </resources>

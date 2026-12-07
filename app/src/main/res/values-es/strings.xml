@@ -179,6 +179,11 @@
 
     <string name="network_searching_global">Buscando nodos en la red global…</string>
     <string name="network_local_format">Red local: %1$d nodos</string>
+    <string name="network_peers_format">%1$d pares</string>
+    <string name="network_height_format">Bloque #%1$d</string>
+    <string name="network_connected">Conectado</string>
+    <string name="network_synced">Sincronizado</string>
+    <string name="sync_in_progress">Sincronizando...</string>
     <string name="network_switched_format">Conexión cambiada a %1$s</string>
     <string name="network_other">Otra red</string>
     <string name="network_none">Sin red</string>
@@ -427,4 +432,6 @@
         <item>Lince</item>
         <item>Coyote</item>
     </string-array>
+
+    <string name="error_secure_storage_unavailable">Secure storage is unavailable, so new keys cannot be created safely. Check device security settings and try again.</string>
 </resources>

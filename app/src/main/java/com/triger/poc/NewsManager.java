@@ -47,9 +47,14 @@ public final class NewsManager {
     }
 
     public boolean hasPublishFee() {
-        String address = KeyManager.getOrCreateAddress(context);
-        return TransferManager.getSpendableBalance(context, address)
-                >= PUBLISH_FEE_TRG - 1e-9;
+        try {
+            String address = KeyManager.getOrCreateAddress(context);
+            return TransferManager.getSpendableBalance(context, address)
+                    >= PUBLISH_FEE_TRG - 1e-9;
+        } catch (SecureStorageUnavailableException e) {
+            Log.w(TAG, "secure storage unavailable, cannot check publish fee", e);
+            return false;
+        }
     }
 
     public List<NewsItem> getNews() {
@@ -68,20 +73,23 @@ public final class NewsManager {
             Log.w(TAG, "news burn failed: " + burn.message);
             return null;
         }
-        ECKeyPair keyPair = KeyManager.getOrCreateKeyPair(context);
-        if (keyPair == null) {
-            return null;
-        }
-        NewsItem unsigned = new NewsItem(id, KeyManager.getOrCreateAddress(context),
-                IrohNode.getInstance().getLocalUsername(), clean,
-                System.currentTimeMillis(), "");
         try {
+            ECKeyPair keyPair = KeyManager.getOrCreateKeyPair(context);
+            if (keyPair == null) {
+                return null;
+            }
+            NewsItem unsigned = new NewsItem(id, KeyManager.getOrCreateAddress(context),
+                    IrohNode.getInstance().getLocalUsername(), clean,
+                    System.currentTimeMillis(), "");
             String signature = NewsItem.sign(unsigned.signingPayload(), keyPair);
             NewsItem signed = unsigned.withSignature(signature);
             ChatDatabase.getInstance(context).saveNews(signed);
             IrohNode.getInstance().broadcastNews(signed.toJson());
             notifyNewsChanged();
             return signed;
+        } catch (SecureStorageUnavailableException e) {
+            Log.w(TAG, "secure storage unavailable, cannot publish news", e);
+            return null;
         } catch (Throwable t) {
             Log.w(TAG, "news publish failed", t);
             return null;

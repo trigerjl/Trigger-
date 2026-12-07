@@ -5,6 +5,7 @@ import android.content.Context;
 import org.web3j.crypto.ECKeyPair;
 
 import com.triger.poc.shared.OrderStatus;
+import com.triger.poc.shared.TradeStateMachine;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -166,8 +167,13 @@ public final class OrderMatcher {
 
     void updateDealStatus(String dealId, String status) {
         for (Order order : getOrdersForDeal(dealId)) {
-            order.setStatus(status);
-            if (Order.STATUS_PAID.equals(status) && order.getPaidAt() <= 0L) {
+            String current = order.getStatus();
+            String next = TradeStateMachine.mergeOrderStatus(current, status);
+            if (next.equals(current)) {
+                continue;
+            }
+            order.setStatus(next);
+            if (Order.STATUS_PAID.equals(next) && order.getPaidAt() <= 0L) {
                 order.setPaidAt(System.currentTimeMillis());
             }
             host.saveOrder(order);
@@ -178,12 +184,18 @@ public final class OrderMatcher {
     void finalizeDealOrders(String dealId, String status) {
         List<Order> affected = getOrdersForDeal(dealId);
         for (Order order : affected) {
-            if (order.getRemainingTRG() > 0.00000001) {
-                order.setStatus(Order.STATUS_OPEN);
-                order.clearDeal();
-            } else {
-                order.setStatus(status);
+            boolean hasRemaining = order.getRemainingTRG() > 0.00000001;
+            String current = order.getStatus();
+            String next = TradeStateMachine.mergeOrderAfterDeal(current, status, hasRemaining);
+            boolean reopenClearsDeal = Order.STATUS_OPEN.equals(next)
+                    && !order.getDealId().isEmpty();
+            if (next.equals(current) && !reopenClearsDeal) {
+                continue;
             }
+            if (Order.STATUS_OPEN.equals(next)) {
+                order.clearDeal();
+            }
+            order.setStatus(next);
             host.saveOrder(order);
             IrohNode.getInstance().broadcastOrder(order.toJson());
         }
@@ -215,10 +227,11 @@ public final class OrderMatcher {
             return false;
         }
         String status = existing.getStatus();
+        if (TradeStateMachine.isOrderTerminal(status)) {
+            return false;
+        }
         return Order.STATUS_MATCHED.equals(status)
-                || Order.STATUS_PAID.equals(status)
-                || Order.STATUS_SETTLED.equals(status)
-                || Order.STATUS_REFUNDED.equals(status);
+                || Order.STATUS_PAID.equals(status);
     }
 
     static boolean isValidAmount(double value) {

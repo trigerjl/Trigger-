@@ -266,7 +266,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="4dp"
         android:layout_marginTop="2dp"
-        android:text="Радар неактивен"
+        android:text="@string/network_radar_inactive"
         android:textColor="#94A3B8"
         android:textSize="12sp"
         android:textStyle="bold"

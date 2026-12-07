@@ -5,6 +5,8 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
+import com.triger.poc.shared.TradeStateMachine;
+
 import java.util.Arrays;
 import java.util.List;
 
@@ -142,12 +144,11 @@ public class ExchangeNetworkManager {
             return true;
         }
         if (existing != null) {
-            if (OrderMatcher.isTerminalStatus(existing.getStatus())
-                    && !existing.getStatus().equals(incoming.getStatus())) {
-                return false;
-            }
-            if (OrderMatcher.statusRank(incoming.getStatus())
-                    < OrderMatcher.statusRank(existing.getStatus())) {
+            // Единая state-machine: регресс статуса и переходы из терминального
+            // состояния отбрасываются, поэтому повтор/запоздавшее событие не
+            // меняет итог сделки.
+            if (!TradeStateMachine.canTransitionOrder(
+                    existing.getStatus(), incoming.getStatus())) {
                 return false;
             }
             if (existing.getStatus().equals(incoming.getStatus())
@@ -229,16 +230,45 @@ public class ExchangeNetworkManager {
             return;
         }
         if ("FIAT_PAID".equals(status)) {
+            if (!orderEventChanges(affected, Order.STATUS_PAID)) {
+                return;
+            }
             listener.updateDealStatus(dealId, Order.STATUS_PAID);
             listener.onFiatPaidReceived(dealId, sender);
         } else if ("SETTLED".equals(status)) {
+            if (!orderEventChanges(affected, Order.STATUS_SETTLED)) {
+                return;
+            }
             listener.finalizeDealOrders(dealId, Order.STATUS_SETTLED);
         } else if ("REFUNDED".equals(status)) {
+            if (!orderEventChanges(affected, Order.STATUS_REFUNDED)) {
+                return;
+            }
             listener.finalizeDealOrders(dealId, Order.STATUS_REFUNDED);
         } else {
             return;
         }
         listener.notifyExchangeChanged();
+    }
+
+    /**
+     * true, если событие действительно меняет хотя бы один ордер сделки.
+     * Повторная доставка статуса или событие после терминального статуса
+     * не должны менять итог и порождать повторные уведомления.
+     */
+    private static boolean orderEventChanges(List<Order> orders, String status) {
+        for (Order order : orders) {
+            String current = order.getStatus();
+            boolean hasRemaining = order.getRemainingTRG() > 0.00000001;
+            String next = Order.STATUS_PAID.equals(status)
+                    ? TradeStateMachine.mergeOrderStatus(current, status)
+                    : TradeStateMachine.mergeOrderAfterDeal(current, status, hasRemaining);
+            if (!next.equals(current)
+                    || (Order.STATUS_OPEN.equals(next) && !order.getDealId().isEmpty())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Отправляет сохранённые объявления, заявки и ордера новому пиру. */

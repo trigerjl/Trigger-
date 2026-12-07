@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
 
+import com.triger.poc.shared.TradeStateMachine;
+
 import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 import org.web3j.crypto.Keys;
@@ -136,6 +138,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
     private final Context context;
     private final SharedPreferences prefs;
     private final SharedPreferences securePrefs;
+    private final boolean secureAvailable;
     private final PriceOracle priceOracle;
     private final OrderMatcher orderMatcher;
     private final ExchangeNetworkManager networkManager;
@@ -144,6 +147,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
         this.context = context.getApplicationContext();
         this.prefs = this.context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         SharedPreferences secure = SecurePrefs.get(this.context);
+        this.secureAvailable = secure != null;
         this.securePrefs = secure != null ? secure : this.prefs;
         migrateSecretsToSecure();
         this.priceOracle = new PriceOracle(this.context);
@@ -157,30 +161,77 @@ public class P2PExchangeManager implements OrderMatcher.Host,
      * (osecret_, rsecret_, osecret_order_) в шифрованное хранилище.
      */
     private void migrateSecretsToSecure() {
-        if (securePrefs == prefs) {
+        if (!secureAvailable) {
             return;
         }
-        SharedPreferences.Editor plainEditor = null;
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-            String key = entry.getKey();
-            if (!(entry.getValue() instanceof String)) {
-                continue;
+        try {
+            SharedPreferences.Editor plainEditor = null;
+            for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+                String key = entry.getKey();
+                if (!(entry.getValue() instanceof String)) {
+                    continue;
+                }
+                if (!key.startsWith(OFFER_SECRET_PREFIX)
+                        && !key.startsWith(REQUEST_SECRET_PREFIX)
+                        && !key.startsWith(ORDER_SECRET_PREFIX)) {
+                    continue;
+                }
+                if (!securePrefs.contains(key)) {
+                    // Синхронная запись: удалять plaintext можно только после того,
+                    // как зашифрованная копия гарантированно сохранена.
+                    if (!securePrefs.edit()
+                            .putString(key, (String) entry.getValue()).commit()) {
+                        Log.w(TAG, "failed to migrate secret " + key);
+                        continue;
+                    }
+                }
+                if (plainEditor == null) {
+                    plainEditor = prefs.edit();
+                }
+                plainEditor.remove(key);
             }
-            if (!key.startsWith(OFFER_SECRET_PREFIX)
-                    && !key.startsWith(REQUEST_SECRET_PREFIX)
-                    && !key.startsWith(ORDER_SECRET_PREFIX)) {
-                continue;
+            if (plainEditor != null) {
+                plainEditor.commit();
             }
-            if (!securePrefs.contains(key)) {
-                securePrefs.edit().putString(key, (String) entry.getValue()).apply();
-            }
-            if (plainEditor == null) {
-                plainEditor = prefs.edit();
-            }
-            plainEditor.remove(key);
+        } catch (Throwable t) {
+            Log.w(TAG, "secret migration failed", t);
         }
-        if (plainEditor != null) {
-            plainEditor.apply();
+    }
+
+    /**
+     * Синхронно сохраняет секрет эскроу. Возвращает false, если шифрованное
+     * хранилище недоступно или запись не удалась.
+     */
+    private boolean storeSecret(String key, String value) {
+        if (!secureAvailable || value == null || value.isEmpty()) {
+            return false;
+        }
+        try {
+            return securePrefs.edit().putString(key, value).commit();
+        } catch (Throwable t) {
+            Log.w(TAG, "failed to store secret " + key, t);
+            return false;
+        }
+    }
+
+    private String readSecret(String key) {
+        try {
+            String value = securePrefs.getString(key, "");
+            return value == null ? "" : value;
+        } catch (Throwable t) {
+            Log.w(TAG, "failed to read secret " + key, t);
+            return "";
+        }
+    }
+
+    private void removeSecret(String key) {
+        if (!secureAvailable) {
+            return;
+        }
+        try {
+            securePrefs.edit().remove(key).apply();
+        } catch (Throwable t) {
+            Log.w(TAG, "failed to remove secret " + key, t);
         }
     }
 
@@ -215,18 +266,33 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     return Result.error(context.getString(
                             R.string.error_signing_key_unavailable));
                 }
-                String creator = TransferManager.normalizeAddress(
-                        KeyManager.getOrCreateAddress(context));
+                String creator;
+                try {
+                    creator = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+                } catch (SecureStorageUnavailableException e) {
+                    return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+                }
                 String nickname = IrohNode.getInstance().getLocalUsername();
                 String escrowAddress = "";
                 String escrowPrivateKey = "";
+                String id = UUID.randomUUID().toString();
 
                 if (ExchangeOffer.TYPE_SELL.equals(cleanType)) {
+                    if (!secureAvailable) {
+                        return Result.error(context.getString(
+                                R.string.error_secure_storage_unavailable));
+                    }
                     ECKeyPair escrowKey = Keys.createEcKeyPair(new SecureRandom());
                     escrowAddress = TransferManager.normalizeAddress(
                             "0x" + Keys.getAddress(escrowKey));
                     escrowPrivateKey = Numeric.toHexStringNoPrefixZeroPadded(
                             escrowKey.getPrivateKey(), 64);
+                    // Ключ эскроу должен быть сохранён ДО блокировки средств,
+                    // иначе падение процесса оставит TRG без возможности возврата.
+                    if (!storeSecret(OFFER_SECRET_PREFIX + id, escrowPrivateKey)) {
+                        return Result.error(context.getString(
+                                R.string.error_secure_storage_unavailable));
+                    }
                     EscrowManager.trackAddress(context, escrowAddress);
                     BigDecimal amount = BigDecimal.valueOf(amountTRG)
                             .setScale(8, RoundingMode.HALF_UP);
@@ -235,11 +301,11 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     TransferManager.Result locked = TransferManager.sendTransfer(
                             context, escrowAddress, escrowAmount.toPlainString());
                     if (!locked.success) {
+                        removeSecret(OFFER_SECRET_PREFIX + id);
                         return Result.error(locked.message);
                     }
                 }
 
-                String id = UUID.randomUUID().toString();
                 long timestamp = System.currentTimeMillis();
                 ExchangeOffer unsigned = new ExchangeOffer(id, creator, nickname,
                         cleanType, amountTRG, priceFiat, cleanCurrency,
@@ -252,10 +318,6 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                 saveOffer(offer);
                 setOfferState(id, ExchangeOffer.TYPE_SELL.equals(cleanType)
                         ? OFFER_STATE_LOCKED : OFFER_STATE_NONE);
-                if (!escrowPrivateKey.isEmpty()) {
-                    securePrefs.edit()
-                            .putString(OFFER_SECRET_PREFIX + id, escrowPrivateKey).apply();
-                }
                 broadcastOffer(offer);
                 notifyChanged();
                 return Result.offer(context, offer);
@@ -316,8 +378,12 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             if (offer == null) {
                 return Result.error(context.getString(R.string.exchange_error_missing));
             }
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
+            String local;
+            try {
+                local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            }
             if (!local.equals(TransferManager.normalizeAddress(
                     offer.getCreatorAddress()))) {
                 return Result.error(context.getString(R.string.exchange_error_forbidden));
@@ -327,7 +393,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     return Result.error(context.getString(
                             R.string.exchange_error_active_deal));
                 }
-                String secret = securePrefs.getString(OFFER_SECRET_PREFIX + offerId, "");
+                String secret = readSecret(OFFER_SECRET_PREFIX + offerId);
                 ECKeyPair escrowKey = OrderMatcher.keyPairFromHex(secret);
                 if (escrowKey == null || !TransferManager.isValidAddress(
                         offer.getEscrowAddress())) {
@@ -346,9 +412,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     .remove(OFFER_PREFIX + offerId)
                     .remove(OFFER_STATE_PREFIX + offerId)
                     .apply();
-            securePrefs.edit()
-                    .remove(OFFER_SECRET_PREFIX + offerId)
-                    .apply();
+            removeSecret(OFFER_SECRET_PREFIX + offerId);
             broadcastOfferRemoved(offerId);
             notifyChanged();
             return Result.success(context, R.string.exchange_offer_removed);
@@ -374,8 +438,12 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     || (Order.TYPE_SELL.equals(type) && details.isEmpty())) {
                 return Result.error(context.getString(R.string.exchange_invalid));
             }
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
+            String local;
+            try {
+                local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            }
             if (!TransferManager.isValidAddress(local)) {
                 return Result.error(context.getString(
                         R.string.error_signing_key_unavailable));
@@ -396,6 +464,10 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             String escrowAmountText = "";
             if (Order.TYPE_SELL.equals(type)) {
                 try {
+                    if (!secureAvailable) {
+                        return Result.error(context.getString(
+                                R.string.error_secure_storage_unavailable));
+                    }
                     ECKeyPair escrowKey = Keys.createEcKeyPair(new SecureRandom());
                     escrowAddress = TransferManager.normalizeAddress(
                             "0x" + Keys.getAddress(escrowKey));
@@ -403,16 +475,21 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                             .setScale(8, RoundingMode.HALF_UP);
                     BigDecimal escrowAmount = amount.add(
                             TransferManager.calculateFee(amount));
+                    String escrowSecret = Numeric.toHexStringNoPrefixZeroPadded(
+                            escrowKey.getPrivateKey(), 64);
+                    // Сохраняем ключ эскроу синхронно до отправки средств.
+                    if (!storeSecret(ORDER_SECRET_PREFIX + id, escrowSecret)) {
+                        return Result.error(context.getString(
+                                R.string.error_secure_storage_unavailable));
+                    }
                     EscrowManager.trackAddress(context, escrowAddress);
                     TransferManager.Result locked = TransferManager.sendTransfer(
                             context, escrowAddress, escrowAmount.toPlainString());
                     if (!locked.success) {
+                        removeSecret(ORDER_SECRET_PREFIX + id);
                         return Result.error(locked.message);
                     }
                     escrowAmountText = escrowAmount.toPlainString();
-                    securePrefs.edit().putString(ORDER_SECRET_PREFIX + id,
-                            Numeric.toHexStringNoPrefixZeroPadded(
-                                    escrowKey.getPrivateKey(), 64)).apply();
                 } catch (Throwable t) {
                     Log.w(TAG, "failed to lock order escrow", t);
                     return Result.error(context.getString(R.string.exchange_invalid));
@@ -507,8 +584,12 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             if (order == null) {
                 return Result.error(context.getString(R.string.exchange_error_missing));
             }
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
+            String local;
+            try {
+                local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            }
             if (!local.equals(TransferManager.normalizeAddress(
                     order.getCreatorAddress()))) {
                 return Result.error(context.getString(R.string.exchange_error_forbidden));
@@ -525,7 +606,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                 }
             }
             if (order.isSell() && TransferManager.isValidAddress(order.getEscrowAddress())) {
-                String secret = securePrefs.getString(ORDER_SECRET_PREFIX + order.getId(), "");
+                String secret = readSecret(ORDER_SECRET_PREFIX + order.getId());
                 ECKeyPair escrowKey = OrderMatcher.keyPairFromHex(secret);
                 if (escrowKey == null) {
                     return Result.error(context.getString(
@@ -561,8 +642,16 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             if (order == null || order.getDealId().isEmpty()) {
                 return Result.error(context.getString(R.string.exchange_error_missing));
             }
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
+            if (!TradeStateMachine.canTransitionOrder(order.getStatus(),
+                    Order.STATUS_PAID)) {
+                return Result.error(context.getString(R.string.exchange_error_status));
+            }
+            String local;
+            try {
+                local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            }
             String buyer = order.isBuy() ? order.getCreatorAddress()
                     : order.getCounterpartyAddress();
             if (!local.equals(TransferManager.normalizeAddress(buyer))) {
@@ -582,8 +671,12 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             if (order == null || order.getDealId().isEmpty()) {
                 return Result.error(context.getString(R.string.exchange_error_missing));
             }
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
+            String local;
+            try {
+                local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            }
             String seller = order.isSell() ? order.getCreatorAddress()
                     : order.getCounterpartyAddress();
             if (!local.equals(TransferManager.normalizeAddress(seller))) {
@@ -633,8 +726,12 @@ public class P2PExchangeManager implements OrderMatcher.Host,
     @Override
     public void onFiatPaidReceived(String dealId, String senderPeerId) {
         Order sell = getOrderByDealId(dealId, true);
-        String local = TransferManager.normalizeAddress(
-                KeyManager.getOrCreateAddress(context));
+        String local;
+        try {
+            local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+        } catch (SecureStorageUnavailableException e) {
+            return;
+        }
         if (sell != null && local.equals(TransferManager.normalizeAddress(
                 sell.getCreatorAddress()))) {
             NotificationHelper.showMessageNotification(context, senderPeerId,
@@ -659,16 +756,37 @@ public class P2PExchangeManager implements OrderMatcher.Host,
         }
     }
 
+    public interface DealFinalizer {
+        void finalizeDeal(String dealId, String status);
+    }
+
+    public interface StatusBroadcaster {
+        void broadcastDealStatus(String dealId, String status);
+    }
+
     /** Завершает ордера сделки после решения арбитров. */
     public void handleDisputeResolved(String dealId, boolean releaseToBuyer) {
+        synchronized (ACTION_LOCK) {
+            handleDisputeResolvedCore(
+                    dealId,
+                    releaseToBuyer,
+                    (d, s) -> orderMatcher.finalizeDealOrders(d, s),
+                    (d, s) -> networkManager.broadcastStatus("", d, s),
+                    this::notifyChanged);
+        }
+    }
+
+    static void handleDisputeResolvedCore(String dealId, boolean releaseToBuyer,
+                                          DealFinalizer finalizer,
+                                          StatusBroadcaster broadcaster,
+                                          Runnable onChanged) {
         if (dealId == null || dealId.trim().isEmpty()) {
             return;
         }
-        synchronized (ACTION_LOCK) {
-            networkManager.broadcastStatus("", dealId, "SETTLED");
-            orderMatcher.finalizeDealOrders(dealId, Order.STATUS_SETTLED);
-            notifyChanged();
-        }
+        String status = TradeStateMachine.disputeResolutionStatus(releaseToBuyer);
+        broadcaster.broadcastDealStatus(dealId, status);
+        finalizer.finalizeDeal(dealId, status);
+        onChanged.run();
     }
 
     private static final java.util.List<String> OFFER_SIGN_FIELDS =
@@ -768,8 +886,12 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             if (offer == null || !isValidOffer(offer)) {
                 return Result.error(context.getString(R.string.exchange_error_missing));
             }
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
+            String local;
+            try {
+                local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            }
             String creator = TransferManager.normalizeAddress(
                     offer.getCreatorAddress());
             if (local.equals(creator)) {
@@ -787,6 +909,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                 String method;
                 String details;
                 String requestSecret = "";
+                String id = UUID.randomUUID().toString();
 
                 if (offer.isSell()) {
                     buyer = local;
@@ -796,6 +919,10 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     method = offer.getPaymentMethod();
                     details = offer.getPaymentDetails();
                 } else {
+                    if (!secureAvailable) {
+                        return Result.error(context.getString(
+                                R.string.error_secure_storage_unavailable));
+                    }
                     buyer = creator;
                     seller = local;
                     method = trim(paymentMethod);
@@ -810,6 +937,10 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                             "0x" + Keys.getAddress(escrowKey));
                     requestSecret = Numeric.toHexStringNoPrefixZeroPadded(
                             escrowKey.getPrivateKey(), 64);
+                    if (!storeSecret(REQUEST_SECRET_PREFIX + id, requestSecret)) {
+                        return Result.error(context.getString(
+                                R.string.error_secure_storage_unavailable));
+                    }
                     EscrowManager.trackAddress(context, escrowAddress);
                     BigDecimal amount = BigDecimal.valueOf(offer.getAmountTRG())
                             .setScale(8, RoundingMode.HALF_UP);
@@ -818,6 +949,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     TransferManager.Result locked = TransferManager.sendTransfer(
                             context, escrowAddress, escrowAmount.toPlainString());
                     if (!locked.success) {
+                        removeSecret(REQUEST_SECRET_PREFIX + id);
                         return Result.error(locked.message);
                     }
                 }
@@ -825,7 +957,6 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     return Result.error(context.getString(R.string.exchange_error_missing));
                 }
 
-                String id = UUID.randomUUID().toString();
                 long timestamp = System.currentTimeMillis();
                 ExchangeRequest unsigned = new ExchangeRequest(id, offer.getId(),
                         offer.getType(), buyer, seller, offer.getAmountTRG(),
@@ -838,10 +969,6 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                         escrowAddress, timestamp, signature);
                 saveRequest(request);
                 setRequestStatus(id, ExchangeRequest.STATUS_PENDING);
-                if (!requestSecret.isEmpty()) {
-                    securePrefs.edit().putString(
-                            REQUEST_SECRET_PREFIX + id, requestSecret).apply();
-                }
                 JSONObject reqJson = request.toJson();
                 MessageAuth.sign(context, reqJson, REQUEST_SIGN_FIELDS);
                 IrohNode.getInstance().broadcastExchangeRequest(reqJson);
@@ -911,8 +1038,12 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             Log.w(TAG, "rejected unsigned/invalid exchange request: " + request.getId());
             return false;
         }
-        String local = TransferManager.normalizeAddress(
-                KeyManager.getOrCreateAddress(context));
+        String local;
+        try {
+            local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+        } catch (SecureStorageUnavailableException e) {
+            return false;
+        }
         boolean involved = local.equals(TransferManager.normalizeAddress(
                 request.getBuyerAddress()))
                 || local.equals(TransferManager.normalizeAddress(
@@ -936,13 +1067,19 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             if (request == null) {
                 return Result.error(context.getString(R.string.exchange_error_missing));
             }
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
+            String local;
+            try {
+                local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            }
             if (!local.equals(TransferManager.normalizeAddress(
                     request.getBuyerAddress()))) {
                 return Result.error(context.getString(R.string.exchange_error_forbidden));
             }
-            setRequestStatus(requestId, ExchangeRequest.STATUS_PAID);
+            if (!applyRequestStatus(requestId, TradeStateMachine.REQUEST_PAID)) {
+                return Result.error(context.getString(R.string.exchange_error_status));
+            }
             IrohNode.getInstance().broadcastExchangeStatus(
                     statusJson(requestId, ExchangeRequest.STATUS_PAID));
             notifyChanged();
@@ -960,24 +1097,29 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             if (request == null) {
                 return Result.error(context.getString(R.string.exchange_error_missing));
             }
-            String local = TransferManager.normalizeAddress(
-                    KeyManager.getOrCreateAddress(context));
+            String local;
+            try {
+                local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            }
             if (!local.equals(TransferManager.normalizeAddress(
                     request.getSellerAddress()))) {
                 return Result.error(context.getString(R.string.exchange_error_forbidden));
             }
-            if (ExchangeRequest.STATUS_CONFIRMED.equals(request.getStatus())) {
+            if (!TradeStateMachine.canTransitionRequest(request.getStatus(),
+                    TradeStateMachine.REQUEST_CONFIRMED)) {
                 return Result.error(context.getString(R.string.exchange_error_status));
             }
             String secret;
             String escrowAddress;
             if (request.isSell()) {
-                secret = securePrefs.getString(
-                        OFFER_SECRET_PREFIX + request.getOfferId(), "");
+                secret = readSecret(
+                        OFFER_SECRET_PREFIX + request.getOfferId());
                 escrowAddress = request.getEscrowAddress();
             } else {
-                secret = securePrefs.getString(
-                        REQUEST_SECRET_PREFIX + request.getId(), "");
+                secret = readSecret(
+                        REQUEST_SECRET_PREFIX + request.getId());
                 escrowAddress = request.getEscrowAddress();
             }
             ECKeyPair escrowKey = OrderMatcher.keyPairFromHex(secret);
@@ -991,7 +1133,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
             if (!released.success) {
                 return Result.error(released.message);
             }
-            setRequestStatus(requestId, ExchangeRequest.STATUS_CONFIRMED);
+            applyRequestStatus(requestId, TradeStateMachine.REQUEST_CONFIRMED);
             if (request.isSell()) {
                 setOfferState(request.getOfferId(), OFFER_STATE_RELEASED);
             }
@@ -1003,9 +1145,7 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                 prefs.edit()
                         .remove(OFFER_PREFIX + request.getOfferId())
                         .apply();
-                securePrefs.edit()
-                        .remove(OFFER_SECRET_PREFIX + request.getOfferId())
-                        .apply();
+                removeSecret(OFFER_SECRET_PREFIX + request.getOfferId());
             }
             KeyManager.refreshLocalBalance(context);
             notifyChanged();
@@ -1035,10 +1175,6 @@ public class P2PExchangeManager implements OrderMatcher.Host,
         if (request == null) {
             return;
         }
-        String current = getRequestStatus(requestId);
-        if (ExchangeRequest.STATUS_CONFIRMED.equals(current)) {
-            return;
-        }
         boolean valid;
         if (ExchangeRequest.STATUS_CANCELLED.equals(status)) {
             valid = MessageAuth.verify(json, REQUEST_STATUS_SIGN_FIELDS,
@@ -1055,15 +1191,23 @@ public class P2PExchangeManager implements OrderMatcher.Host,
                     + " -> " + status);
             return;
         }
-        setRequestStatus(requestId, status);
+        if (!applyRequestStatus(requestId, status)) {
+            Log.w(TAG, "ignored stale/invalid exchange status: " + requestId
+                    + " -> " + status);
+            return;
+        }
         notifyChanged();
     }
 
     /** Исходящие заявки, которые ещё актуальны и могут быть переотправлены пиру. */
     public List<JSONObject> getPendingRequestPayloads() {
         List<JSONObject> result = new ArrayList<>();
-        String local = TransferManager.normalizeAddress(
-                KeyManager.getOrCreateAddress(context));
+        String local;
+        try {
+            local = TransferManager.normalizeAddress(KeyManager.getOrCreateAddress(context));
+        } catch (SecureStorageUnavailableException e) {
+            return result;
+        }
         for (ExchangeRequest request : getRequests()) {
             if (ExchangeRequest.STATUS_CONFIRMED.equals(request.getStatus())
                     || ExchangeRequest.STATUS_CANCELLED.equals(request.getStatus())) {
@@ -1145,6 +1289,22 @@ public class P2PExchangeManager implements OrderMatcher.Host,
     private String getRequestStatus(String requestId) {
         return prefs.getString(REQUEST_STATE_PREFIX + requestId,
                 ExchangeRequest.STATUS_PENDING);
+    }
+
+    private boolean applyRequestStatus(String requestId, String status) {
+        if (requestId == null || requestId.trim().isEmpty()) {
+            return false;
+        }
+        synchronized (ACTION_LOCK) {
+            String current = getRequestStatus(requestId);
+            if (!TradeStateMachine.canTransitionRequest(current, status)) {
+                return false;
+            }
+            if (!status.equals(current)) {
+                setRequestStatus(requestId, status);
+            }
+            return true;
+        }
     }
 
     private void setRequestStatus(String requestId, String status) {
@@ -1262,7 +1422,15 @@ public class P2PExchangeManager implements OrderMatcher.Host,
     @Override
     public String getOrderSecret(String orderId) {
         String key = ORDER_SECRET_PREFIX + orderId;
-        return securePrefs.contains(key) ? securePrefs.getString(key, "") : null;
+        if (secureAvailable) {
+            try {
+                return securePrefs.contains(key) ? readSecret(key) : null;
+            } catch (Throwable t) {
+                Log.w(TAG, "failed to read order secret " + orderId, t);
+                return null;
+            }
+        }
+        return prefs.contains(key) ? prefs.getString(key, "") : null;
     }
 
     @Override

@@ -5,6 +5,7 @@ import org.web3j.crypto.ECKeyPair;
 
 import com.triger.poc.shared.OrderStatus;
 import com.triger.poc.shared.PaymentMethods;
+import com.triger.poc.shared.ProtocolJson;
 import com.triger.poc.shared.TradeSide;
 
 import java.math.BigDecimal;
@@ -293,9 +294,9 @@ public final class Order {
         }
         try {
             JSONObject object = new JSONObject();
-            object.put("validator", creatorAddress);
-            object.put("signature", signature);
-            object.put("hash", signingPayload());
+            object.put(ProtocolJson.ExchangeOrder.VALIDATOR, creatorAddress);
+            object.put(ProtocolJson.ExchangeOrder.SIGNATURE, signature);
+            object.put(ProtocolJson.ExchangeOrder.HASH, signingPayload());
             return BlockStorage.verifyBlockSignature(object);
         } catch (Throwable t) {
             return false;
@@ -305,28 +306,28 @@ public final class Order {
     public JSONObject toJson() {
         JSONObject object = new JSONObject();
         try {
-            object.put("type", "P2P_EXCHANGE_ORDER");
-            object.put("id", id);
-            object.put("creatorAddress", creatorAddress);
-            object.put("creatorNickname", creatorNickname);
-            object.put("orderType", type);
-            object.put("amountTRG", amountTRG);
-            object.put("remainingTRG", remainingAmountTRG);
-            object.put("priceFiat", priceFiat);
-            object.put("currency", currency);
-            object.put("paymentMethod", paymentMethod);
-            object.put("paymentDetails", paymentDetails);
-            object.put("timestamp", timestamp);
-            object.put("status", status);
-            object.put("escrowAddress", escrowAddress);
-            object.put("escrowAmountText", escrowAmountText);
-            object.put("dealId", dealId);
-            object.put("dealAmountText", dealAmountText);
-            object.put("dealPriceText", dealPriceText);
-            object.put("counterpartyAddress", counterpartyAddress);
-            object.put("signature", signature);
-            object.put("paidAt", paidAt);
-            object.put("isMarketMaker", isMarketMaker);
+            object.put(ProtocolJson.ExchangeOrder.TYPE, ProtocolJson.ExchangeOrder.TYPE_VALUE);
+            object.put(ProtocolJson.ExchangeOrder.ID, id);
+            object.put(ProtocolJson.ExchangeOrder.CREATOR_ADDRESS, creatorAddress);
+            object.put(ProtocolJson.ExchangeOrder.CREATOR_NICKNAME, creatorNickname);
+            object.put(ProtocolJson.ExchangeOrder.ORDER_TYPE, type);
+            object.put(ProtocolJson.ExchangeOrder.AMOUNT_TRG, amountTRG);
+            object.put(ProtocolJson.ExchangeOrder.REMAINING_TRG, remainingAmountTRG);
+            object.put(ProtocolJson.ExchangeOrder.PRICE_FIAT, priceFiat);
+            object.put(ProtocolJson.ExchangeOrder.CURRENCY, currency);
+            object.put(ProtocolJson.ExchangeOrder.PAYMENT_METHOD, paymentMethod);
+            object.put(ProtocolJson.ExchangeOrder.PAYMENT_DETAILS, paymentDetails);
+            object.put(ProtocolJson.ExchangeOrder.TIMESTAMP, timestamp);
+            object.put(ProtocolJson.ExchangeOrder.STATUS, status);
+            object.put(ProtocolJson.ExchangeOrder.ESCROW_ADDRESS, escrowAddress);
+            object.put(ProtocolJson.ExchangeOrder.ESCROW_AMOUNT_TEXT, escrowAmountText);
+            object.put(ProtocolJson.ExchangeOrder.DEAL_ID, dealId);
+            object.put(ProtocolJson.ExchangeOrder.DEAL_AMOUNT_TEXT, dealAmountText);
+            object.put(ProtocolJson.ExchangeOrder.DEAL_PRICE_TEXT, dealPriceText);
+            object.put(ProtocolJson.ExchangeOrder.COUNTERPARTY_ADDRESS, counterpartyAddress);
+            object.put(ProtocolJson.ExchangeOrder.SIGNATURE, signature);
+            object.put(ProtocolJson.ExchangeOrder.PAID_AT, paidAt);
+            object.put(ProtocolJson.ExchangeOrder.IS_MARKET_MAKER, isMarketMaker);
         } catch (Throwable ignored) {
             android.util.Log.e("Order", "Ignored exception in Order", ignored);
         }
@@ -337,30 +338,30 @@ public final class Order {
         if (object == null) {
             return null;
         }
-        double amount = object.optDouble("amountTRG", 0.0);
+        double amount = object.optDouble(ProtocolJson.ExchangeOrder.AMOUNT_TRG, 0.0);
         Order order = new Order(
-                object.optString("id", ""),
-                object.optString("creatorAddress", ""),
-                object.optString("creatorNickname", ""),
-                object.optString("orderType", object.optString("type", "")),
+                object.optString(ProtocolJson.ExchangeOrder.ID, ""),
+                object.optString(ProtocolJson.ExchangeOrder.CREATOR_ADDRESS, ""),
+                object.optString(ProtocolJson.ExchangeOrder.CREATOR_NICKNAME, ""),
+                object.optString(ProtocolJson.ExchangeOrder.ORDER_TYPE, object.optString(ProtocolJson.ExchangeOrder.TYPE, "")),
                 amount,
-                object.optDouble("remainingTRG", amount),
-                object.optDouble("priceFiat", 0.0),
-                object.optString("currency", ""),
-                object.optString("paymentMethod", ""),
-                object.optString("paymentDetails", ""),
-                object.optString("escrowAddress", ""),
-                object.optLong("timestamp", 0L),
-                object.optString("status", STATUS_OPEN));
-        order.setEscrow(object.optString("escrowAddress", ""),
-                object.optString("escrowAmountText", ""));
-        order.setDeal(object.optString("dealId", ""),
-                object.optString("dealAmountText", ""),
-                object.optString("dealPriceText", ""),
-                object.optString("counterpartyAddress", ""));
-        order.setSignature(object.optString("signature", ""));
-        order.setMarketMaker(object.optBoolean("isMarketMaker", false));
-        long paidAt = object.optLong("paidAt", 0L);
+                object.optDouble(ProtocolJson.ExchangeOrder.REMAINING_TRG, amount),
+                object.optDouble(ProtocolJson.ExchangeOrder.PRICE_FIAT, 0.0),
+                object.optString(ProtocolJson.ExchangeOrder.CURRENCY, ""),
+                object.optString(ProtocolJson.ExchangeOrder.PAYMENT_METHOD, ""),
+                object.optString(ProtocolJson.ExchangeOrder.PAYMENT_DETAILS, ""),
+                object.optString(ProtocolJson.ExchangeOrder.ESCROW_ADDRESS, ""),
+                object.optLong(ProtocolJson.ExchangeOrder.TIMESTAMP, 0L),
+                object.optString(ProtocolJson.ExchangeOrder.STATUS, STATUS_OPEN));
+        order.setEscrow(object.optString(ProtocolJson.ExchangeOrder.ESCROW_ADDRESS, ""),
+                object.optString(ProtocolJson.ExchangeOrder.ESCROW_AMOUNT_TEXT, ""));
+        order.setDeal(object.optString(ProtocolJson.ExchangeOrder.DEAL_ID, ""),
+                object.optString(ProtocolJson.ExchangeOrder.DEAL_AMOUNT_TEXT, ""),
+                object.optString(ProtocolJson.ExchangeOrder.DEAL_PRICE_TEXT, ""),
+                object.optString(ProtocolJson.ExchangeOrder.COUNTERPARTY_ADDRESS, ""));
+        order.setSignature(object.optString(ProtocolJson.ExchangeOrder.SIGNATURE, ""));
+        order.setMarketMaker(object.optBoolean(ProtocolJson.ExchangeOrder.IS_MARKET_MAKER, false));
+        long paidAt = object.optLong(ProtocolJson.ExchangeOrder.PAID_AT, 0L);
         if (paidAt > 0L) {
             order.paidAt = paidAt;
         }

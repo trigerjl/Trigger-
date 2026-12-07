@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://triger.poc/protocol/transfer.schema.json",
+  "title": "Triger transfer transaction",
+  "type": "object",
+  "required": ["type", "id", "from", "to", "amount", "fee", "timestamp", "sigR", "sigS", "sigV"],
+  "properties": {
+    "type": { "const": "TRANSFER" },
+    "id": { "type": "string" },
+    "from": { "type": "string" },
+    "to": { "type": "string" },
+    "amount": { "type": "string", "description": "Десятичная строка, scale 8" },
+    "fee": { "type": "string", "description": "Десятичная строка, scale 8" },
+    "timestamp": { "type": "integer" },
+    "memo": { "type": "string", "maxLength": 100 },
+    "sigR": { "type": "string" },
+    "sigS": { "type": "string" },
+    "sigV": { "type": "integer" }
+  },
+  "additionalProperties": true
+}

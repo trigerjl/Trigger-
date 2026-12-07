@@ -606,8 +606,14 @@ public class DisputeManager {
             Log.w(TAG, "Rejected unsigned/invalid dispute: " + incoming.getId());
             return;
         }
-        String local = TransferManager.normalizeAddress(
-                KeyManager.getOrCreateAddress(context));
+        final String localAddress;
+        try {
+            localAddress = KeyManager.getOrCreateAddress(context);
+        } catch (SecureStorageUnavailableException e) {
+            Log.w(TAG, "secure storage unavailable, ignoring incoming dispute", e);
+            return;
+        }
+        String local = TransferManager.normalizeAddress(localAddress);
         boolean involved = local.equals(incoming.getBuyerAddress())
                 || local.equals(incoming.getSellerAddress())
                 || incoming.isArbiter(local);
@@ -707,6 +713,8 @@ public class DisputeManager {
             current.resolvedAt = System.currentTimeMillis();
             saveLocked(current);
             notifyChanged();
+            new P2PExchangeManager(context).handleDisputeResolved(
+                    current.getDealId(), expected);
         }
     }
 
@@ -714,8 +722,14 @@ public class DisputeManager {
         if (dispute == null || !dispute.allVotesCast()) {
             return;
         }
-        String local = TransferManager.normalizeAddress(
-                KeyManager.getOrCreateAddress(context));
+        final String localAddress;
+        try {
+            localAddress = KeyManager.getOrCreateAddress(context);
+        } catch (SecureStorageUnavailableException e) {
+            Log.w(TAG, "secure storage unavailable, cannot resolve dispute locally", e);
+            return;
+        }
+        String local = TransferManager.normalizeAddress(localAddress);
         if (!local.equals(dispute.getBuyerAddress())
                 && !local.equals(dispute.getSellerAddress())) {
             return;
@@ -724,8 +738,14 @@ public class DisputeManager {
     }
 
     private void notifyArbiters(Dispute dispute) {
-        String local = TransferManager.normalizeAddress(
-                KeyManager.getOrCreateAddress(context));
+        final String localAddress;
+        try {
+            localAddress = KeyManager.getOrCreateAddress(context);
+        } catch (SecureStorageUnavailableException e) {
+            Log.w(TAG, "secure storage unavailable, cannot notify arbiters", e);
+            return;
+        }
+        String local = TransferManager.normalizeAddress(localAddress);
         if (!dispute.isArbiter(local)) {
             return;
         }

@@ -179,6 +179,11 @@
 
     <string name="network_searching_global">वैश्विक नेटवर्क में नोड्स खोज रहे हैं…</string>
     <string name="network_local_format">स्थानीय नेटवर्क: %1$d नोड्स</string>
+    <string name="network_peers_format">%1$d पीयर्स</string>
+    <string name="network_height_format">ब्लॉक #%1$d</string>
+    <string name="network_connected">कनेक्टेड</string>
+    <string name="network_synced">सिंक हो गया</string>
+    <string name="sync_in_progress">सिंक हो रहा है…</string>
     <string name="network_switched_format">कनेक्शन %1$s पर स्विच हो गया</string>
     <string name="network_other">अन्य नेटवर्क</string>
     <string name="network_none">कोई नेटवर्क नहीं</string>
@@ -427,4 +432,6 @@
         <item>लिंक्स</item>
         <item>कोयोट</item>
     </string-array>
+
+    <string name="error_secure_storage_unavailable">Secure storage is unavailable, so new keys cannot be created safely. Check device security settings and try again.</string>
 </resources>

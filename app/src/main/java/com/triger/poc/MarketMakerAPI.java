@@ -79,9 +79,15 @@ public final class MarketMakerAPI {
         String method = Order.PAYMENT_OTHER;
         String details = isBuy ? "" : context.getString(R.string.exchange_bot_order)
                 + " " + endpoint;
+        final String address;
+        try {
+            address = KeyManager.getOrCreateAddress(context);
+        } catch (SecureStorageUnavailableException e) {
+            return P2PExchangeManager.Result.error(
+                    context.getString(R.string.error_secure_storage_unavailable));
+        }
         Order order = new Order(
-                "", TransferManager.normalizeAddress(
-                        KeyManager.getOrCreateAddress(context)), nickname,
+                "", TransferManager.normalizeAddress(address), nickname,
                 isBuy ? Order.TYPE_BUY
                         : Order.TYPE_SELL,
                 amountTRG, amountTRG, priceFiat,

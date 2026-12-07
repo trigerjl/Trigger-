@@ -2,6 +2,9 @@ package com.triger.poc;
 
 import android.content.Context;
 import android.util.Log;
+import com.triger.poc.shared.ProtocolJson;
+import com.triger.poc.shared.ProtocolValidation;
+import com.triger.poc.shared.WireProtocol;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONObject;
@@ -38,6 +41,15 @@ final class IrohMessageRouter {
             Log.i(IrohNode.TAG, "Received raw: " + IrohLogUtils.logSnippet(text));
         }
         if (text == null || text.isEmpty()) {
+            return;
+        }
+        ProtocolValidation.Result validation = validateIncoming(text);
+        if (!validation.accepted()) {
+            Log.w(IrohNode.TAG, "Protocol: dropping message from " + fromPeerId
+                    + ": " + validation.describe() + ", payload="
+                    + IrohLogUtils.logSnippet(text));
+            NetworkFileLogger.log("IrohNode", "Protocol: dropped message from "
+                    + fromPeerId + ": " + validation.describe());
             return;
         }
         if (text.startsWith(IrohNode.PING_PREFIX)) {
@@ -156,6 +168,32 @@ final class IrohMessageRouter {
         } else {
             handleUnrecognized(text);
         }
+    }
+
+    /**
+     * Проверяет версионированный конверт до маршрутизации. Legacy-сообщения без
+     * поля {@code v} пропускаются без изменений; для сообщений с версией
+     * проверяются диапазон версий и обязательные поля типа сообщения.
+     */
+    private ProtocolValidation.Result validateIncoming(String text) {
+        String prefix = WireProtocol.match(text);
+        if (prefix != null) {
+            String payload = text.substring(prefix.length());
+            if (!ProtocolValidation.isJsonObject(payload)) {
+                return ProtocolValidation.legacy();
+            }
+            return ProtocolValidation.validate(payload,
+                    ProtocolValidation.requiredFieldsFor(prefix));
+        }
+        if (BlockManager.isBlockJson(text)) {
+            return ProtocolValidation.validate(text, ProtocolJson.Block.REQUIRED);
+        }
+        if (ProtocolValidation.isJsonObject(text)) {
+            String[] required = TransferManager.isTechnicalTransferPayload(text)
+                    ? ProtocolJson.Transfer.REQUIRED : null;
+            return ProtocolValidation.validate(text, required);
+        }
+        return ProtocolValidation.legacy();
     }
 
     private void handleChainResponse(String chainPayload) {

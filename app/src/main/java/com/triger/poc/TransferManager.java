@@ -16,6 +16,7 @@ import org.web3j.crypto.Sign;
 import org.web3j.utils.Numeric;
 
 import com.triger.poc.shared.AddressFormat;
+import com.triger.poc.shared.ProtocolJson;
 import com.triger.poc.shared.TransferRules;
 import com.triger.poc.shared.WireProtocol;
 
@@ -35,7 +36,7 @@ public final class TransferManager {
     private static final String TAG = "TransferManager";
 
     public static final String TRANSFER_PREFIX = WireProtocol.TRANSFER;
-    public static final String TYPE_TRANSFER = "TRANSFER";
+    public static final String TYPE_TRANSFER = ProtocolJson.Transfer.TYPE_VALUE;
     public static final String ACTION_BALANCE_CHANGED = "com.triger.poc.action.BALANCE_CHANGED";
     public static final double FEE_RATE = 0.01;
     public static final int MAX_MEMO_LENGTH = TransferRules.MAX_MEMO_LENGTH;
@@ -98,7 +99,12 @@ public final class TransferManager {
             return Result.error("");
         }
         CryptoUtils.setupBouncyCastle();
-        String from = normalizeAddress(KeyManager.getOrCreateAddress(context));
+        String from;
+        try {
+            from = normalizeAddress(KeyManager.getOrCreateAddress(context));
+        } catch (SecureStorageUnavailableException e) {
+            return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+        }
         ECKeyPair keyPair = KeyManager.getOrCreateKeyPair(context);
         if (keyPair == null) {
             return Result.error(context.getString(R.string.error_signing_key_unavailable));
@@ -196,7 +202,12 @@ public final class TransferManager {
             BlockStorage blockStorage = new BlockStorage(context);
             double chainBalance;
             if (blockStorage.isSpvMode()) {
-                String localAddress = normalizeAddress(KeyManager.getOrCreateAddress(context));
+                String localAddress;
+                try {
+                    localAddress = normalizeAddress(KeyManager.getOrCreateAddress(context));
+                } catch (SecureStorageUnavailableException e) {
+                    return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+                }
                 chainBalance = from.equals(localAddress)
                         ? KeyManager.getLocalBalance(context)
                         : EscrowManager.getTrackedBalance(context, from);
@@ -253,7 +264,7 @@ public final class TransferManager {
         }
         try {
             JSONObject obj = new JSONObject(trimmed);
-            return TYPE_TRANSFER.equalsIgnoreCase(obj.optString("type", ""));
+            return TYPE_TRANSFER.equalsIgnoreCase(obj.optString(ProtocolJson.Transfer.TYPE, ""));
         } catch (Throwable t) {
             return false;
         }
@@ -268,8 +279,13 @@ public final class TransferManager {
         BlockStorage blockStorage = new BlockStorage(context);
         double balance;
         if (blockStorage.isSpvMode()) {
-            String localAddress = normalizeAddress(KeyManager.getOrCreateAddress(context));
-            balance = target.equals(localAddress)
+            String localAddress;
+            try {
+                localAddress = normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                localAddress = "";
+            }
+            balance = !localAddress.isEmpty() && target.equals(localAddress)
                     ? KeyManager.getLocalBalance(context)
                     : EscrowManager.getTrackedBalance(context, target);
         } else {
@@ -291,7 +307,12 @@ public final class TransferManager {
             return Result.error("");
         }
         CryptoUtils.setupBouncyCastle();
-        String from = normalizeAddress(KeyManager.getOrCreateAddress(context));
+        String from;
+        try {
+            from = normalizeAddress(KeyManager.getOrCreateAddress(context));
+        } catch (SecureStorageUnavailableException e) {
+            return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+        }
         ECKeyPair keyPair = KeyManager.getOrCreateKeyPair(context);
         if (keyPair == null) {
             return Result.error(context.getString(R.string.error_signing_key_unavailable));
@@ -349,16 +370,16 @@ public final class TransferManager {
         Set<String> confirmed = collectTransactionIds(chain);
         double total = 0.0;
         for (JSONObject tx : new Mempool(context).getPendingTransactions(chain)) {
-            if (!from.equals(normalizeAddress(tx.optString("from", "")))) {
+            if (!from.equals(normalizeAddress(tx.optString(ProtocolJson.Transfer.FROM, "")))) {
                 continue;
             }
-            String id = tx.optString("id", "").trim();
+            String id = tx.optString(ProtocolJson.Transfer.ID, "").trim();
             if (!id.isEmpty() && confirmed.contains(id)) {
                 continue;
             }
             try {
-                BigDecimal amount = new BigDecimal(tx.optString("amount", "0"));
-                BigDecimal fee = new BigDecimal(tx.optString("fee", "0"));
+                BigDecimal amount = new BigDecimal(tx.optString(ProtocolJson.Transfer.AMOUNT, "0"));
+                BigDecimal fee = new BigDecimal(tx.optString(ProtocolJson.Transfer.FEE, "0"));
                 total += amount.add(fee).doubleValue();
             } catch (Throwable ignored) {
                 android.util.Log.e("TransferManager", "Ignored exception in TransferManager", ignored);
@@ -400,7 +421,7 @@ public final class TransferManager {
             } else if (value.startsWith("{")) {
                 JSONObject root = new JSONObject(value);
                 array = root.optJSONArray("transactions");
-                if (array == null && TYPE_TRANSFER.equals(root.optString("type", ""))) {
+                if (array == null && TYPE_TRANSFER.equals(root.optString(ProtocolJson.Transfer.TYPE, ""))) {
                     result.add(root);
                     return result;
                 }
@@ -432,21 +453,21 @@ public final class TransferManager {
         if (tx == null) {
             return false;
         }
-        if (!TYPE_TRANSFER.equals(tx.optString("type", ""))) {
+        if (!TYPE_TRANSFER.equals(tx.optString(ProtocolJson.Transfer.TYPE, ""))) {
             return false;
         }
         CryptoUtils.setupBouncyCastle();
         try {
-            String id = tx.optString("id", "").trim();
-            String from = normalizeAddress(tx.optString("from", ""));
-            String to = normalizeAddress(tx.optString("to", ""));
+            String id = tx.optString(ProtocolJson.Transfer.ID, "").trim();
+            String from = normalizeAddress(tx.optString(ProtocolJson.Transfer.FROM, ""));
+            String to = normalizeAddress(tx.optString(ProtocolJson.Transfer.TO, ""));
             if (id.isEmpty() || !isValidAddress(from) || !isValidAddress(to)) {
                 return false;
             }
-            BigDecimal amount = new BigDecimal(tx.optString("amount", "0"));
-            BigDecimal fee = new BigDecimal(tx.optString("fee", "0"));
-            long timestamp = tx.optLong("timestamp", 0L);
-            String memo = tx.optString("memo", "");
+            BigDecimal amount = new BigDecimal(tx.optString(ProtocolJson.Transfer.AMOUNT, "0"));
+            BigDecimal fee = new BigDecimal(tx.optString(ProtocolJson.Transfer.FEE, "0"));
+            long timestamp = tx.optLong(ProtocolJson.Transfer.TIMESTAMP, 0L);
+            String memo = tx.optString(ProtocolJson.Transfer.MEMO, "");
             boolean isBurn = Tokenomics.BURN_ADDRESS.equals(to);
             if (!TransferRules.hasValidFields(amount, fee, timestamp, memo, isBurn)) {
                 return false;
@@ -478,15 +499,15 @@ public final class TransferManager {
             if (!isValidTransaction(tx)) {
                 return false;
             }
-            String id = tx.optString("id", "");
+            String id = tx.optString(ProtocolJson.Transfer.ID, "");
             if (!seen.add(id)) {
                 return false;
             }
             try {
-                String from = normalizeAddress(tx.optString("from", ""));
-                String to = normalizeAddress(tx.optString("to", ""));
-                double amount = new BigDecimal(tx.optString("amount", "0")).doubleValue();
-                double fee = new BigDecimal(tx.optString("fee", "0")).doubleValue();
+                String from = normalizeAddress(tx.optString(ProtocolJson.Transfer.FROM, ""));
+                String to = normalizeAddress(tx.optString(ProtocolJson.Transfer.TO, ""));
+                double amount = new BigDecimal(tx.optString(ProtocolJson.Transfer.AMOUNT, "0")).doubleValue();
+                double fee = new BigDecimal(tx.optString(ProtocolJson.Transfer.FEE, "0")).doubleValue();
                 double available = balances.containsKey(from) ? balances.get(from) : 0.0;
                 if (available + 1e-9 < amount + fee) {
                     return false;
@@ -508,21 +529,25 @@ public final class TransferManager {
         java.util.Map<String, Double> balances;
         if (new BlockStorage(context).isSpvMode()) {
             balances = new java.util.HashMap<>();
-            String local = normalizeAddress(KeyManager.getOrCreateAddress(context));
-            balances.put(local, KeyManager.getLocalBalance(context));
+            try {
+                String local = normalizeAddress(KeyManager.getOrCreateAddress(context));
+                balances.put(local, KeyManager.getLocalBalance(context));
+            } catch (SecureStorageUnavailableException ignored) {
+                // Без локального адреса проверяем только внутреннюю консистентность.
+            }
         } else {
             balances = KeyManager.calculateBalancesFromChain(context, chain);
         }
         Set<String> seen = collectTransactionIds(chain);
         for (JSONObject tx : pending) {
             if (!isValidTransaction(tx)) return false;
-            String id = tx.optString("id", "");
+            String id = tx.optString(ProtocolJson.Transfer.ID, "");
             if (!seen.add(id)) return false;
             try {
-                String from = normalizeAddress(tx.optString("from", ""));
-                String to = normalizeAddress(tx.optString("to", ""));
-                double amount = new BigDecimal(tx.optString("amount", "0")).doubleValue();
-                double fee = new BigDecimal(tx.optString("fee", "0")).doubleValue();
+                String from = normalizeAddress(tx.optString(ProtocolJson.Transfer.FROM, ""));
+                String to = normalizeAddress(tx.optString(ProtocolJson.Transfer.TO, ""));
+                double amount = new BigDecimal(tx.optString(ProtocolJson.Transfer.AMOUNT, "0")).doubleValue();
+                double fee = new BigDecimal(tx.optString(ProtocolJson.Transfer.FEE, "0")).doubleValue();
                 double available = balances.containsKey(from) ? balances.get(from) : 0.0;
                 if (available + 1e-9 < amount + fee) return false;
                 balances.put(from, available - amount - fee);
@@ -545,8 +570,12 @@ public final class TransferManager {
         java.util.Map<String, Double> balances;
         if (new BlockStorage(context).isSpvMode()) {
             balances = new java.util.HashMap<>();
-            String local = normalizeAddress(KeyManager.getOrCreateAddress(context));
-            balances.put(local, KeyManager.getLocalBalance(context));
+            try {
+                String local = normalizeAddress(KeyManager.getOrCreateAddress(context));
+                balances.put(local, KeyManager.getLocalBalance(context));
+            } catch (SecureStorageUnavailableException ignored) {
+                // Без локального адреса продолжаем с пустыми локальными балансами.
+            }
         } else {
             balances = KeyManager.calculateBalancesFromChain(context, chain);
         }
@@ -558,15 +587,15 @@ public final class TransferManager {
             if (!isValidTransaction(tx)) {
                 continue;
             }
-            String id = tx.optString("id", "");
+            String id = tx.optString(ProtocolJson.Transfer.ID, "");
             if (!seen.add(id)) {
                 continue;
             }
             try {
-                String from = normalizeAddress(tx.optString("from", ""));
-                String to = normalizeAddress(tx.optString("to", ""));
-                double amount = new BigDecimal(tx.optString("amount", "0")).doubleValue();
-                double fee = new BigDecimal(tx.optString("fee", "0")).doubleValue();
+                String from = normalizeAddress(tx.optString(ProtocolJson.Transfer.FROM, ""));
+                String to = normalizeAddress(tx.optString(ProtocolJson.Transfer.TO, ""));
+                double amount = new BigDecimal(tx.optString(ProtocolJson.Transfer.AMOUNT, "0")).doubleValue();
+                double fee = new BigDecimal(tx.optString(ProtocolJson.Transfer.FEE, "0")).doubleValue();
                 double available = balances.containsKey(from) ? balances.get(from) : 0.0;
                 if (available + 1e-9 < amount + fee) {
                     continue;
@@ -590,14 +619,14 @@ public final class TransferManager {
         try {
             JSONObject block = new JSONObject(blockJson);
             List<JSONObject> transactions =
-                    extractTransactions(block.optString("data", ""));
+                    extractTransactions(block.optString(ProtocolJson.Block.DATA, ""));
             if (transactions.isEmpty()) {
                 return;
             }
             Mempool mempool = new Mempool(context);
             List<String> includedIds = new ArrayList<>();
             for (JSONObject tx : transactions) {
-                String id = tx.optString("id", "").trim();
+                String id = tx.optString(ProtocolJson.Transfer.ID, "").trim();
                 if (!id.isEmpty()) {
                     includedIds.add(id);
                 }
@@ -605,21 +634,28 @@ public final class TransferManager {
             mempool.removeTransactions(includedIds);
             EscrowManager.applyBlockTransactions(context, transactions);
 
-            String local = normalizeAddress(KeyManager.getOrCreateAddress(context));
+            String local;
+            try {
+                local = normalizeAddress(KeyManager.getOrCreateAddress(context));
+            } catch (SecureStorageUnavailableException e) {
+                // Ключа нет, но баланс/очередь всё равно должны быть применены.
+                notifyBalanceChanged(context);
+                return;
+            }
             boolean changed = false;
             for (JSONObject tx : transactions) {
                 if (!isValidTransaction(tx)) {
                     continue;
                 }
-                String id = tx.optString("id", "").trim();
+                String id = tx.optString(ProtocolJson.Transfer.ID, "").trim();
                 if (id.isEmpty() || !markProcessed(context, id)) {
                     continue;
                 }
-                String from = normalizeAddress(tx.optString("from", ""));
-                String to = normalizeAddress(tx.optString("to", ""));
-                BigDecimal amount = new BigDecimal(tx.optString("amount", "0"));
-                BigDecimal fee = new BigDecimal(tx.optString("fee", "0"));
-                String memo = tx.optString("memo", "");
+                String from = normalizeAddress(tx.optString(ProtocolJson.Transfer.FROM, ""));
+                String to = normalizeAddress(tx.optString(ProtocolJson.Transfer.TO, ""));
+                BigDecimal amount = new BigDecimal(tx.optString(ProtocolJson.Transfer.AMOUNT, "0"));
+                BigDecimal fee = new BigDecimal(tx.optString(ProtocolJson.Transfer.FEE, "0"));
+                String memo = tx.optString(ProtocolJson.Transfer.MEMO, "");
                 boolean isBurn = Tokenomics.BURN_ADDRESS.equals(to);
                 if (from.equals(local)) {
                     // Сжигания фиксируются в истории в момент создания транзакции.
@@ -656,8 +692,8 @@ public final class TransferManager {
         for (String block : chain) {
             try {
                 JSONObject obj = new JSONObject(block);
-                for (JSONObject tx : extractTransactions(obj.optString("data", ""))) {
-                    String id = tx.optString("id", "").trim();
+                for (JSONObject tx : extractTransactions(obj.optString(ProtocolJson.Block.DATA, ""))) {
+                    String id = tx.optString(ProtocolJson.Transfer.ID, "").trim();
                     if (!id.isEmpty()) {
                         ids.add(id);
                     }
@@ -682,7 +718,7 @@ public final class TransferManager {
                 return;
             }
             new Mempool(context).addTransaction(obj);
-            Log.i(TAG, "queued transfer " + obj.optString("id", ""));
+            Log.i(TAG, "queued transfer " + obj.optString(ProtocolJson.Transfer.ID, ""));
         } catch (Throwable t) {
             Log.w(TAG, "invalid incoming transfer", t);
         }
@@ -697,19 +733,19 @@ public final class TransferManager {
                 signingMessage.getBytes(StandardCharsets.UTF_8), keyPair);
 
         JSONObject obj = new JSONObject();
-        obj.put("type", "TRANSFER");
-        obj.put("id", id);
-        obj.put("from", from);
-        obj.put("to", to);
-        obj.put("amount", amount.toPlainString());
-        obj.put("fee", fee.toPlainString());
-        obj.put("timestamp", timestamp);
-        obj.put("memo", memo == null ? "" : memo);
-        obj.put("sigR", Numeric.toHexStringNoPrefixZeroPadded(
+        obj.put(ProtocolJson.Transfer.TYPE, ProtocolJson.Transfer.TYPE_VALUE);
+        obj.put(ProtocolJson.Transfer.ID, id);
+        obj.put(ProtocolJson.Transfer.FROM, from);
+        obj.put(ProtocolJson.Transfer.TO, to);
+        obj.put(ProtocolJson.Transfer.AMOUNT, amount.toPlainString());
+        obj.put(ProtocolJson.Transfer.FEE, fee.toPlainString());
+        obj.put(ProtocolJson.Transfer.TIMESTAMP, timestamp);
+        obj.put(ProtocolJson.Transfer.MEMO, memo == null ? "" : memo);
+        obj.put(ProtocolJson.Transfer.SIG_R, Numeric.toHexStringNoPrefixZeroPadded(
                 new BigInteger(1, signature.getR()), 64));
-        obj.put("sigS", Numeric.toHexStringNoPrefixZeroPadded(
+        obj.put(ProtocolJson.Transfer.SIG_S, Numeric.toHexStringNoPrefixZeroPadded(
                 new BigInteger(1, signature.getS()), 64));
-        obj.put("sigV", signature.getV()[0] & 0xFF);
+        obj.put(ProtocolJson.Transfer.SIG_V, signature.getV()[0] & 0xFF);
         return obj.toString();
     }
 
@@ -722,9 +758,9 @@ public final class TransferManager {
     private static boolean verifySignature(String expectedAddress, String signingMessage,
                                            JSONObject obj) {
         try {
-            String rHex = obj.optString("sigR", "");
-            String sHex = obj.optString("sigS", "");
-            int v = obj.optInt("sigV", -1);
+            String rHex = obj.optString(ProtocolJson.Transfer.SIG_R, "");
+            String sHex = obj.optString(ProtocolJson.Transfer.SIG_S, "");
+            int v = obj.optInt(ProtocolJson.Transfer.SIG_V, -1);
             if (rHex.isEmpty() || sHex.isEmpty() || v < 0) {
                 return false;
             }
@@ -763,8 +799,9 @@ public final class TransferManager {
             if (!ids.add(id)) {
                 return false;
             }
-            prefs.edit().putStringSet(KEY_PROCESSED_IDS, ids).apply();
-            return true;
+            // Синхронная запись: маркер должен пережить рестарт, иначе блок
+            // будет обработан повторно и история/баланс задублируются.
+            return prefs.edit().putStringSet(KEY_PROCESSED_IDS, ids).commit();
         }
     }
 

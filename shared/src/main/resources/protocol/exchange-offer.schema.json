@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://triger.poc/protocol/exchange-offer.schema.json",
+  "title": "Triger P2P exchange offer",
+  "type": "object",
+  "required": ["type", "id", "creatorAddress", "offerType", "amountTRG", "priceFiat", "currency", "paymentMethod", "escrowAddress", "timestamp", "signature"],
+  "properties": {
+    "type": { "const": "P2P_EXCHANGE_OFFER" },
+    "id": { "type": "string" },
+    "creatorAddress": { "type": "string" },
+    "creatorNickname": { "type": "string" },
+    "offerType": { "type": "string", "enum": ["BUY", "SELL"] },
+    "amountTRG": { "type": "number" },
+    "priceFiat": { "type": "number" },
+    "currency": { "type": "string" },
+    "paymentMethod": { "type": "string" },
+    "paymentDetails": { "type": "string" },
+    "escrowAddress": { "type": "string" },
+    "timestamp": { "type": "integer" },
+    "signature": { "type": "string" },
+    "validator": { "type": "string" },
+    "hash": { "type": "string" }
+  },
+  "additionalProperties": true
+}

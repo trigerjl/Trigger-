@@ -179,6 +179,11 @@
 
     <string name="network_searching_global">正在全局网络中搜索节点…</string>
     <string name="network_local_format">本地网络：%1$d 个节点</string>
+    <string name="network_peers_format">%1$d 个节点</string>
+    <string name="network_height_format">区块 #%1$d</string>
+    <string name="network_connected">已连接</string>
+    <string name="network_synced">已同步</string>
+    <string name="sync_in_progress">同步中…</string>
     <string name="network_switched_format">连接已切换到 %1$s</string>
     <string name="network_other">其他网络</string>
     <string name="network_none">无网络</string>
@@ -427,4 +432,6 @@
         <item>猞猁</item>
         <item>郊狼</item>
     </string-array>
+
+    <string name="error_secure_storage_unavailable">Secure storage is unavailable, so new keys cannot be created safely. Check device security settings and try again.</string>
 </resources>

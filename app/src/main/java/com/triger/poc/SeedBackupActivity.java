@@ -32,7 +32,12 @@ public class SeedBackupActivity extends AppCompatActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         setContentView(R.layout.activity_seed_backup);
 
-        KeyManager.getOrCreateAddress(this);
+        try {
+            KeyManager.getOrCreateAddress(this);
+        } catch (SecureStorageUnavailableException e) {
+            SecureStorageDialog.showAndFinish(this);
+            return;
+        }
         mnemonic = KeyManager.getMnemonic(this);
         if (mnemonic.isEmpty()) {
             Toast.makeText(this, R.string.seed_phrase_unavailable, Toast.LENGTH_LONG).show();

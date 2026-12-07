@@ -25,6 +25,8 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 
+import com.triger.poc.shared.ProtocolJson;
+
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -48,8 +50,6 @@ public class SignerService extends Service {
     private static final int RETRY_DELAY_MAX_SECONDS = 30;
     private static final long NETWORK_SCAN_INTERVAL_SEC = 120L;
     private static final long WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L;
-    private static final String FIELD_VALIDATOR_DEVICE_ID = "validator_device_id";
-    private static final String FIELD_VALIDATOR_SIM_HASH = "validator_sim_hash";
 
     /** Запоминает время последнего блока, полученного от любого узла сети. */
     public static void recordBlockReceived(Context context) {
@@ -447,7 +447,14 @@ public class SignerService extends Service {
             return false;
         }
 
-        String address = KeyManager.getOrCreateAddress(this);
+        String address;
+        try {
+            address = KeyManager.getOrCreateAddress(this);
+        } catch (SecureStorageUnavailableException e) {
+            Log.e(TAG, "Secure storage unavailable, mining stopped", e);
+            stopMining(this);
+            return false;
+        }
         Mempool mempool = new Mempool(this);
         List<JSONObject> selected = TransferManager.selectValidTransactions(
                 this, chain, mempool.getPendingTransactions(chain), 10);
@@ -505,12 +512,17 @@ public class SignerService extends Service {
             }
             recordBlockReceived(this);
             TransferManager.onBlockConfirmed(this, blockJson);
+            String localAddress;
+            try {
+                localAddress = KeyManager.getOrCreateAddress(this);
+            } catch (SecureStorageUnavailableException e) {
+                Log.e(TAG, "Secure storage unavailable, cannot update balance", e);
+                return;
+            }
             if (spv) {
-                KeyManager.applyBlockToLocalBalance(
-                        this, blockJson, KeyManager.getOrCreateAddress(this));
+                KeyManager.applyBlockToLocalBalance(this, blockJson, localAddress);
             } else {
-                KeyManager.recalculateBalanceFromChain(
-                        this, storage, KeyManager.getOrCreateAddress(this));
+                KeyManager.recalculateBalanceFromChain(this, storage, localAddress);
             }
             LocalBroadcastManager.getInstance(this)
                     .sendBroadcast(new Intent(ACTION_BLOCK_SIGNED));
@@ -573,17 +585,17 @@ public class SignerService extends Service {
 
         JSONObject obj = new JSONObject();
         try {
-            obj.put("index", index);
-            obj.put("prevHash", prevHash);
-            obj.put("timestamp", timestamp);
-            obj.put("validator", validator);
-            obj.put(FIELD_VALIDATOR_DEVICE_ID, validatorDeviceId);
+            obj.put(ProtocolJson.Block.INDEX, index);
+            obj.put(ProtocolJson.Block.PREV_HASH, prevHash);
+            obj.put(ProtocolJson.Block.TIMESTAMP, timestamp);
+            obj.put(ProtocolJson.Block.VALIDATOR, validator);
+            obj.put(ProtocolJson.Block.VALIDATOR_DEVICE_ID, validatorDeviceId);
             if (validatorSimHash != null && !validatorSimHash.trim().isEmpty()) {
-                obj.put(FIELD_VALIDATOR_SIM_HASH, validatorSimHash.trim());
+                obj.put(ProtocolJson.Block.VALIDATOR_SIM_HASH, validatorSimHash.trim());
             }
-            obj.put("data", data);
-            obj.put("hash", hash);
-            obj.put(BlockStorage.FIELD_SIGNATURE, signature);
+            obj.put(ProtocolJson.Block.DATA, data);
+            obj.put(ProtocolJson.Block.HASH, hash);
+            obj.put(ProtocolJson.Block.SIGNATURE, signature);
         } catch (Exception ignored) {
             android.util.Log.e("SignerService", "Ignored exception in SignerService", ignored);
             NetworkFileLogger.log("SignerService", "Ignored exception: " + ignored.getMessage());

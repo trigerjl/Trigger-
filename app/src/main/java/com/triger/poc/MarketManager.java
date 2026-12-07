@@ -75,6 +75,9 @@ public class MarketManager {
             String signature = MarketItem.sign(unsigned.signingPayload(), keyPair);
             return new MarketItem(id, address, nickname, cleanTitle, cleanDescription,
                     price, timestamp, signature, escrowEnabled);
+        } catch (SecureStorageUnavailableException e) {
+            Log.w(TAG, "secure storage unavailable, cannot create market item", e);
+            return null;
         } catch (Throwable t) {
             Log.w(TAG, "failed to create market item", t);
             return null;
@@ -96,9 +99,14 @@ public class MarketManager {
 
     /** Хватает ли TRG (с учётом ожидающих транзакций) на плату за объявление. */
     public boolean hasListingFee() {
-        String address = KeyManager.getOrCreateAddress(context);
-        return TransferManager.getSpendableBalance(context, address)
-                >= LISTING_FEE_TRG - 1e-9;
+        try {
+            String address = KeyManager.getOrCreateAddress(context);
+            return TransferManager.getSpendableBalance(context, address)
+                    >= LISTING_FEE_TRG - 1e-9;
+        } catch (SecureStorageUnavailableException e) {
+            Log.w(TAG, "secure storage unavailable, cannot check listing fee", e);
+            return false;
+        }
     }
 
     /** Сжигает плату за объявление; ошибка содержит причину (например, нет TRG). */
@@ -152,6 +160,9 @@ public class MarketManager {
             prefs.edit().remove(key).apply();
             notifyItemsChanged();
             return true;
+        } catch (SecureStorageUnavailableException e) {
+            Log.w(TAG, "secure storage unavailable, cannot remove market item", e);
+            return false;
         } catch (Throwable t) {
             return false;
         }

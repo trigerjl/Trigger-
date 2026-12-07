@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://triger.poc/protocol/block.schema.json",
+  "title": "Triger block",
+  "type": "object",
+  "required": ["index", "prevHash", "timestamp", "validator", "data", "hash", "signature"],
+  "properties": {
+    "index": { "type": "integer", "minimum": 0 },
+    "prevHash": { "type": "string" },
+    "timestamp": { "type": "integer" },
+    "validator": { "type": "string" },
+    "validator_device_id": { "type": "string" },
+    "validator_sim_hash": { "type": "string" },
+    "data": { "type": "string", "description": "JSON-массив транзакций в виде строки" },
+    "hash": { "type": "string" },
+    "signature": { "type": "string" }
+  },
+  "additionalProperties": true
+}

@@ -110,10 +110,13 @@ public class MainActivity extends AppCompatActivity {
             (fromEndpointId, blockJson) -> handleIncomingBlock(blockJson);
     private final IrohNode.OnChainSyncListener irohChainSyncListener =
             this::handleIncomingChainSync;
-    private final IrohNode.OnPeerConnectedListener irohPeerConnectedListener =
-            peer -> irohNode.requestChainFromPeer(peer);
+    private final IrohNode.OnPeerConnectedListener irohPeerConnectedListener = peer -> {
+        irohNode.requestChainFromPeer(peer);
+        runOnUiThread(this::refreshNetworkSyncStatus);
+    };
     private static final long CHAIN_SYNC_INTERVAL_MS = 30_000L;
     private static final long SYNC_INDICATOR_TIMEOUT_MS = 15_000L;
+    private static final long NETWORK_STATUS_REFRESH_MS = 2_000L;
     private Handler chainSyncHandler;
     private boolean chainSyncLoopRunning;
     private final Runnable chainSyncRunnable = new Runnable() {
@@ -128,6 +131,16 @@ public class MainActivity extends AppCompatActivity {
             }
         }
     };
+    private Handler networkStatusHandler;
+    private final Runnable networkStatusRunnable = new Runnable() {
+        @Override
+        public void run() {
+            refreshNetworkSyncStatus();
+            if (networkStatusHandler != null) {
+                networkStatusHandler.postDelayed(this, NETWORK_STATUS_REFRESH_MS);
+            }
+        }
+    };
     private BottomNavigationView bottomNav;
     private ViewPager2 viewPager;
     private View syncIndicator;
@@ -137,7 +150,9 @@ public class MainActivity extends AppCompatActivity {
         }
     };
     private TextView tvNetworkType;
+    private TextView tvNetworkSyncStatus;
     private String currentNetworkType = "";
+    private int lastRemoteHeight = 0;
     private ConnectivityManager.NetworkCallback networkUiCallback;
 
     /**
@@ -211,7 +226,12 @@ public class MainActivity extends AppCompatActivity {
                 serviceRunning = false;
                 pushServiceState();
                 startBackgroundService();
-                address = KeyManager.getOrCreateAddress(MainActivity.this);
+                try {
+                    address = KeyManager.getOrCreateAddress(MainActivity.this);
+                } catch (SecureStorageUnavailableException e) {
+                    runOnUiThread(() -> SecureStorageDialog.showAndFinish(MainActivity.this));
+                    return;
+                }
                 for (Listener listener : listeners) {
                     listener.onAddress(address);
                 }
@@ -282,6 +302,7 @@ public class MainActivity extends AppCompatActivity {
         bottomNav = findViewById(R.id.bottom_nav);
         viewPager = findViewById(R.id.view_pager);
         syncIndicator = findViewById(R.id.sync_indicator);
+        tvNetworkSyncStatus = findViewById(R.id.tv_network_sync_status);
         viewPager.setAdapter(new MainPagerAdapter(this));
         viewPager.setOffscreenPageLimit(1);
         viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
@@ -321,7 +342,12 @@ public class MainActivity extends AppCompatActivity {
         });
         updateChatBadge();
 
-        address = KeyManager.getOrCreateAddress(this);
+        try {
+            address = KeyManager.getOrCreateAddress(this);
+        } catch (SecureStorageUnavailableException e) {
+            SecureStorageDialog.showAndFinish(this);
+            return;
+        }
         for (Listener listener : listeners) {
             listener.onAddress(address);
         }
@@ -355,8 +381,12 @@ public class MainActivity extends AppCompatActivity {
             lastBlockHash = blockStorage.getLastBlockHash();
         }
         if (!blockStorage.isSpvMode()) {
-            KeyManager.recalculateBalanceFromChain(
-                    this, blockStorage, KeyManager.getOrCreateAddress(this));
+            try {
+                KeyManager.recalculateBalanceFromChain(
+                        this, blockStorage, KeyManager.getOrCreateAddress(this));
+            } catch (SecureStorageUnavailableException e) {
+                Log.e(TAG, "Secure storage unavailable during startup sync", e);
+            }
         }
         syncMinedBlocksCount(blockStorage);
         verifyChainIntegrity();
@@ -405,13 +435,59 @@ public class MainActivity extends AppCompatActivity {
         if (syncIndicator == null) {
             return;
         }
-        boolean chainEmpty = new BlockStorage(this).getBlockCount() == 0;
+        int localHeight = new BlockStorage(this).getBlockCount();
+        boolean needsSync = localHeight == 0 || lastRemoteHeight > localHeight;
         syncIndicator.removeCallbacks(hideSyncIndicator);
-        if (chainEmpty) {
+        if (needsSync) {
             syncIndicator.setVisibility(View.VISIBLE);
             syncIndicator.postDelayed(hideSyncIndicator, SYNC_INDICATOR_TIMEOUT_MS);
         } else {
             syncIndicator.setVisibility(View.GONE);
+        }
+        refreshNetworkSyncStatus();
+    }
+
+    private void refreshNetworkSyncStatus() {
+        TextView view = tvNetworkSyncStatus;
+        if (view == null) {
+            return;
+        }
+        int localHeight = new BlockStorage(this).getBlockCount();
+        int peerCount = irohNode.getConnectedPeers().size();
+        if (peerCount == 0) {
+            peerCount = p2pNode.getConnectedPeers();
+        }
+        boolean networkConnected = NetworkType.isConnected(currentNetworkType);
+        boolean relayConnected = irohNode.isRelayConnected();
+        boolean syncing = lastRemoteHeight > localHeight;
+        StringBuilder text = new StringBuilder(
+                NetworkType.displayName(this, currentNetworkType));
+        text.append(" · ").append(getString(R.string.network_peers_format, peerCount));
+        text.append(" · ").append(getString(R.string.network_height_format, localHeight));
+        if (syncing) {
+            text.append(" · ").append(getString(R.string.sync_in_progress));
+        } else if (peerCount > 0) {
+            text.append(" · ").append(getString(lastRemoteHeight > 0
+                    ? R.string.network_synced
+                    : R.string.network_connected));
+        } else if (networkConnected || relayConnected) {
+            text.append(" · ").append(getString(R.string.network_searching_global));
+        }
+        view.setText(text.toString());
+    }
+
+    private void startNetworkStatusLoop() {
+        if (networkStatusHandler == null) {
+            networkStatusHandler = new Handler(Looper.getMainLooper());
+        }
+        networkStatusHandler.removeCallbacks(networkStatusRunnable);
+        networkStatusHandler.post(networkStatusRunnable);
+    }
+
+    private void stopNetworkStatusLoop() {
+        if (networkStatusHandler != null) {
+            networkStatusHandler.removeCallbacks(networkStatusRunnable);
+            networkStatusHandler = null;
         }
     }
 
@@ -563,6 +639,7 @@ public class MainActivity extends AppCompatActivity {
         boolean changed = !currentNetworkType.isEmpty() && !currentNetworkType.equals(next);
         currentNetworkType = next;
         tvNetworkType.setText(NetworkType.displayName(this, next));
+        refreshNetworkSyncStatus();
         if (showToast && changed && NetworkType.isConnected(next)) {
             Toast.makeText(this, getString(R.string.network_switched_format,
                     NetworkType.displayName(this, next)), Toast.LENGTH_SHORT).show();
@@ -677,6 +754,13 @@ public class MainActivity extends AppCompatActivity {
         if (tvNetworkType != null) {
             updateNetworkType(NetworkType.current(this), false);
         }
+        startNetworkStatusLoop();
+    }
+
+    @Override
+    protected void onPause() {
+        stopNetworkStatusLoop();
+        super.onPause();
     }
 
     /**
@@ -1009,11 +1093,18 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             TransferManager.onBlockConfirmed(this, blockData);
-            if (spv) {
-                KeyManager.applyBlockToLocalBalance(
-                        this, blockData, KeyManager.getOrCreateAddress(this));
-            } else {
-                recalculateBalanceFromChain(storage);
+            String localAddress = null;
+            try {
+                localAddress = KeyManager.getOrCreateAddress(this);
+            } catch (SecureStorageUnavailableException e) {
+                Log.e(TAG, "Secure storage unavailable handling incoming block", e);
+            }
+            if (localAddress != null) {
+                if (spv) {
+                    KeyManager.applyBlockToLocalBalance(this, blockData, localAddress);
+                } else {
+                    KeyManager.recalculateBalanceFromChain(this, storage, localAddress);
+                }
             }
             syncMinedBlocksCount(storage);
             lastBlockHash = storage.getLastBlockHash();
@@ -1030,11 +1121,24 @@ public class MainActivity extends AppCompatActivity {
 
     private void handleIncomingChainSync(String from, int remoteHeight, String remoteLastHash,
                                          List<String> blockJsons) {
+        if (remoteHeight > lastRemoteHeight) {
+            lastRemoteHeight = remoteHeight;
+        }
         if (blockJsons == null || blockJsons.isEmpty()) {
+            runOnUiThread(this::updateSyncIndicator);
             return;
         }
         BlockStorage storage = new BlockStorage(this);
         boolean spv = storage.isSpvMode();
+        String localAddress = null;
+        if (spv) {
+            try {
+                localAddress = KeyManager.getOrCreateAddress(this);
+            } catch (SecureStorageUnavailableException e) {
+                Log.e(TAG, "Secure storage unavailable during chain sync", e);
+                return;
+            }
+        }
         int added = 0;
         for (String blockJson : blockJsons) {
             try {
@@ -1081,9 +1185,8 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (storage.saveBlock(blockJson)) {
                     TransferManager.onBlockConfirmed(this, blockJson);
-                    if (spv) {
-                        KeyManager.applyBlockToLocalBalance(
-                                this, blockJson, KeyManager.getOrCreateAddress(this));
+                    if (spv && localAddress != null) {
+                        KeyManager.applyBlockToLocalBalance(this, blockJson, localAddress);
                     }
                     added++;
                 }
@@ -1112,8 +1215,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void recalculateBalanceFromChain(BlockStorage storage) {
-        KeyManager.recalculateBalanceFromChain(
-                this, storage, KeyManager.getOrCreateAddress(this));
+        try {
+            KeyManager.recalculateBalanceFromChain(
+                    this, storage, KeyManager.getOrCreateAddress(this));
+        } catch (SecureStorageUnavailableException e) {
+            Log.e(TAG, "Secure storage unavailable during chain recalculation", e);
+        }
     }
 
     private void handleIncomingChain(List<String> blocks) {
@@ -1122,6 +1229,15 @@ public class MainActivity extends AppCompatActivity {
         }
         BlockStorage storage = new BlockStorage(this);
         boolean spv = storage.isSpvMode();
+        String localAddress = null;
+        if (spv) {
+            try {
+                localAddress = KeyManager.getOrCreateAddress(this);
+            } catch (SecureStorageUnavailableException e) {
+                Log.e(TAG, "Secure storage unavailable handling chain", e);
+                return;
+            }
+        }
         int added = 0;
         for (String b : blocks) {
             try {
@@ -1149,9 +1265,8 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (storage.saveBlock(b)) {
                     TransferManager.onBlockConfirmed(this, b);
-                    if (spv) {
-                        KeyManager.applyBlockToLocalBalance(
-                                this, b, KeyManager.getOrCreateAddress(this));
+                    if (spv && localAddress != null) {
+                        KeyManager.applyBlockToLocalBalance(this, b, localAddress);
                     }
                     added++;
                 }
@@ -1165,7 +1280,13 @@ public class MainActivity extends AppCompatActivity {
         }
         SignerService.recordBlockReceived(this);
         if (!spv) {
-            recalculateBalanceFromChain(storage);
+            try {
+                localAddress = KeyManager.getOrCreateAddress(this);
+                KeyManager.recalculateBalanceFromChain(this, storage, localAddress);
+            } catch (SecureStorageUnavailableException e) {
+                Log.e(TAG, "Secure storage unavailable after incoming chain", e);
+                return;
+            }
         }
         syncMinedBlocksCount(storage);
         lastBlockHash = storage.getLastBlockHash();
@@ -1236,6 +1357,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         stopChainSyncLoop();
+        stopNetworkStatusLoop();
         unregisterNetworkTypeIndicator();
         getApplication().unregisterActivityLifecycleCallbacks(appLifecycleCallbacks);
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mReceiver);
@@ -1247,6 +1369,7 @@ public class MainActivity extends AppCompatActivity {
             syncIndicator = null;
         }
         tvNetworkType = null;
+        tvNetworkSyncStatus = null;
         super.onDestroy();
     }
 }

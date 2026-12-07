@@ -70,8 +70,15 @@ final class OrderCreateDialog {
                     }
                     String currency = currencyCodeAt(currencySpinner.getSelectedItemPosition());
                     String method = methodCodeAt(methodSpinner.getSelectedItemPosition());
-                    String wallet = TransferManager.normalizeAddress(
-                            KeyManager.getOrCreateAddress(context));
+                    final String walletAddress;
+                    try {
+                        walletAddress = KeyManager.getOrCreateAddress(context);
+                    } catch (SecureStorageUnavailableException e) {
+                        Toast.makeText(context, R.string.error_secure_storage_unavailable,
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String wallet = TransferManager.normalizeAddress(walletAddress);
                     String nickname = IrohNode.getInstance().getLocalUsername();
                     if (TextUtils.isEmpty(nickname) || nickname.startsWith("peer_")) {
                         nickname = shortAddress(wallet);

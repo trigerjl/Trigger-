@@ -179,6 +179,11 @@
 
     <string name="network_searching_global">جارٍ البحث عن عقد في الشبكة العالمية…</string>
     <string name="network_local_format">الشبكة المحلية: %1$d عقدة</string>
+    <string name="network_peers_format">%1$d أقران</string>
+    <string name="network_height_format">الكتلة #%1$d</string>
+    <string name="network_connected">متصل</string>
+    <string name="network_synced">متزامن</string>
+    <string name="sync_in_progress">جارٍ المزامنة…</string>
     <string name="network_switched_format">تم تبديل الاتصال إلى %1$s</string>
     <string name="network_other">شبكة أخرى</string>
     <string name="network_none">لا توجد شبكة</string>
@@ -427,4 +432,6 @@
         <item>وشق</item>
         <item>قيوط</item>
     </string-array>
+
+    <string name="error_secure_storage_unavailable">Secure storage is unavailable, so new keys cannot be created safely. Check device security settings and try again.</string>
 </resources>

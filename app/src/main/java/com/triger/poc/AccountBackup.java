@@ -51,9 +51,15 @@ public final class AccountBackup {
     public static String exportJson(Context context, boolean includeExtended)
             throws JSONException {
         JSONObject root = new JSONObject();
+        String address;
+        try {
+            address = KeyManager.getOrCreateAddress(context);
+        } catch (SecureStorageUnavailableException e) {
+            throw new JSONException("Secure storage unavailable");
+        }
         root.put("version", VERSION);
         root.put("exportedAt", System.currentTimeMillis());
-        root.put("address", KeyManager.getOrCreateAddress(context));
+        root.put("address", address);
         root.put("nickname", prefs(context).getString(SettingsActivity.KEY_USERNAME, ""));
         root.put("balance", KeyManager.getLocalBalance(context));
 

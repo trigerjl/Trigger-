@@ -33,62 +33,152 @@ public class KeyManager {
     private static final BigInteger SECP256K1_ORDER = new BigInteger(
             "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141", 16);
 
+    private static final Object SECRET_MIGRATION_LOCK = new Object();
+    private static final Object ADDRESS_CREATION_LOCK = new Object();
+
     /**
-     * Возвращает шифрованное хранилище секретов и переносит в него ключи,
-     * оставшиеся в старом открытом SharedPreferences от предыдущих версий.
+     * Читает секрет из шифрованного хранилища. Если зашифрованная копия
+     * отсутствует, безопасно мигрирует legacy-plaintext-значение. При любой
+     * ошибке Keystore возвращает legacy-значение для чтения, не удаляя его и
+     * не записывая новые plaintext-секреты.
+     *
+     * <p>Миграция секрета для заданного ключа сериализована локом
+     * {@link #SECRET_MIGRATION_LOCK} в пределах процесса, чтобы уменьшить
+     * гонки между потоками при чтении/переносе из legacy-пrefs. Параллельный
+     * {@link #recoverAccount} может всё ещё пересекаться по времени — см.
+     * P0.2 в {@code AUDIT.md}.</p>
      */
-    private static SharedPreferences securePrefs(Context context) {
-        SharedPreferences secure = SecurePrefs.get(context);
-        if (secure == null) {
-            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        }
+    private static String readSecret(Context context, String key) {
         SharedPreferences plain =
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        migrateSecret(plain, secure, KEY_PRIVATE_KEY);
-        migrateSecret(plain, secure, KEY_MNEMONIC);
+        SharedPreferences secure = SecurePrefs.get(context);
+        if (secure == null) {
+            return safeString(plain, key);
+        }
+        synchronized (SECRET_MIGRATION_LOCK) {
+            try {
+                String encrypted = secure.getString(key, "");
+                if (encrypted != null && !encrypted.isEmpty()) {
+                    removeLegacySecretLocked(plain, key);
+                    return encrypted;
+                }
+            } catch (Throwable t) {
+                android.util.Log.w("KeyManager",
+                        "secure read failed for " + key + "; using legacy plaintext", t);
+                return safeString(plain, key);
+            }
+            String legacy = safeString(plain, key);
+            if (legacy.isEmpty()) {
+                return "";
+            }
+            try {
+                // Сначала синхронно фиксируем копию в Keystore-хранилище и только
+                // после успешной записи удаляем plaintext. apply() здесь опасен:
+                // при падении процесса секрет можно потерять. Пустое значение в
+                // secure-хранилище (например, после неудачной записи) не считается
+                // валидным — перезаписываем его legacy-копией.
+                if (!secure.edit().putString(key, legacy).commit()) {
+                    android.util.Log.w("KeyManager",
+                            "secret migration failed for " + key + "; keeping legacy copy");
+                    return legacy;
+                }
+                plain.edit().remove(key).commit();
+            } catch (Throwable t) {
+                // Keystore может стать недоступен уже после инициализации. В этом
+                // случае legacy-копию не удаляем и не роняем приложение.
+                android.util.Log.w("KeyManager",
+                        "secret migration failed for " + key + "; keeping legacy copy", t);
+                return legacy;
+            }
+            return legacy;
+        }
+    }
+
+    private static void removeLegacySecretLocked(SharedPreferences plain, String key) {
+        try {
+            if (plain.contains(key)) {
+                plain.edit().remove(key).commit();
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("KeyManager", "failed to remove legacy secret " + key, t);
+        }
+    }
+
+    private static String safeString(SharedPreferences prefs, String key) {
+        try {
+            String value = prefs.getString(key, "");
+            return value == null ? "" : value;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** Шифрованное хранилище для записи новых секретов. */
+    private static SharedPreferences writableSecretPrefs(Context context) {
+        SharedPreferences secure = SecurePrefs.get(context);
+        if (secure == null) {
+            throw new SecureStorageUnavailableException();
+        }
         return secure;
     }
 
-    private static void migrateSecret(SharedPreferences plain,
-                                      SharedPreferences secure, String key) {
-        String legacy = plain.getString(key, null);
-        if (legacy == null || legacy.isEmpty()) {
-            return;
-        }
-        if (!secure.contains(key)) {
-            secure.edit().putString(key, legacy).apply();
-        }
-        plain.edit().remove(key).apply();
-    }
-
     public static String getOrCreateAddress(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        securePrefs(context);
+        synchronized (ADDRESS_CREATION_LOCK) {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
-        String savedAddress = prefs.getString(KEY_ADDRESS, null);
-        if (savedAddress != null && !savedAddress.isEmpty()) {
-            return savedAddress;
-        }
+            String savedAddress = prefs.getString(KEY_ADDRESS, null);
+            if (savedAddress != null && !savedAddress.isEmpty()) {
+                // Best-effort: переносим legacy-секреты, но не мешаем чтению адреса.
+                readSecret(context, KEY_PRIVATE_KEY);
+                readSecret(context, KEY_MNEMONIC);
+                return savedAddress;
+            }
 
-        try {
-            String mnemonic = createMnemonic();
-            String normalizedKey = derivePrivateKeyFromMnemonic(mnemonic);
-            ECKeyPair keyPair = ECKeyPair.create(new BigInteger(normalizedKey, 16));
-            String address = "0x" + Keys.getAddress(keyPair);
-            String privateKeyHex = "0x" + normalizedKey;
+            // Ключ мог сохраниться, а адрес — нет (падение между записями).
+            // Восстанавливаем адрес из существующего секрета, а не создаём новый
+            // кошелёк, иначе старый приватный ключ будет перезаписан.
+            String existingKey = readSecret(context, KEY_PRIVATE_KEY);
+            if (!existingKey.isEmpty()) {
+                String restored = getAddressFromPrivateKey(existingKey);
+                if (!restored.isEmpty()) {
+                    prefs.edit().putString(KEY_ADDRESS, restored).commit();
+                    return restored;
+                }
+            }
 
-            prefs.edit()
-                    .putString(KEY_ADDRESS, address)
-                    .apply();
-            securePrefs(context).edit()
-                    .putString(KEY_PRIVATE_KEY, privateKeyHex)
-                    .putString(KEY_MNEMONIC, mnemonic)
-                    .apply();
+            SharedPreferences secure = writableSecretPrefs(context);
+            try {
+                String mnemonic = createMnemonic();
+                String normalizedKey = derivePrivateKeyFromMnemonic(mnemonic);
+                ECKeyPair keyPair = ECKeyPair.create(new BigInteger(normalizedKey, 16));
+                String address = "0x" + Keys.getAddress(keyPair);
+                String privateKeyHex = "0x" + normalizedKey;
 
-            return address;
-        } catch (Exception e) {
-            throw new RuntimeException(
-                    context.getString(R.string.error_generate_validator_key), e);
+                // Сначала синхронно сохраняем секрет. Если запись не удалась,
+                // адрес без ключа не записываем — иначе кошелёк станет «мёртвым».
+                boolean stored;
+                try {
+                    stored = secure.edit()
+                            .putString(KEY_PRIVATE_KEY, privateKeyHex)
+                            .putString(KEY_MNEMONIC, mnemonic)
+                            .commit();
+                } catch (Throwable t) {
+                    throw new SecureStorageUnavailableException();
+                }
+                if (!stored) {
+                    throw new SecureStorageUnavailableException();
+                }
+                prefs.edit()
+                        .putString(KEY_ADDRESS, address)
+                        .commit();
+
+                return address;
+            } catch (SecureStorageUnavailableException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new RuntimeException(
+                        context.getString(R.string.error_generate_validator_key), e);
+            }
         }
     }
 
@@ -103,17 +193,15 @@ public class KeyManager {
         if (context == null) {
             return "";
         }
-        String saved = securePrefs(context).getString(KEY_MNEMONIC, "");
-        return saved == null ? "" : saved.trim();
+        return readSecret(context, KEY_MNEMONIC).trim();
     }
 
     public static String getPrivateKeyHex(Context context) {
         if (context == null) {
             return "";
         }
-        SharedPreferences prefs = securePrefs(context);
-        String saved = prefs.getString(KEY_PRIVATE_KEY, "");
-        if (saved != null && !saved.isEmpty()) {
+        String saved = readSecret(context, KEY_PRIVATE_KEY);
+        if (!saved.isEmpty()) {
             return saved;
         }
         try {
@@ -121,8 +209,7 @@ public class KeyManager {
         } catch (RuntimeException ignored) {
             return "";
         }
-        saved = prefs.getString(KEY_PRIVATE_KEY, "");
-        return saved == null ? "" : saved;
+        return readSecret(context, KEY_PRIVATE_KEY);
     }
 
     /**
@@ -237,46 +324,56 @@ public class KeyManager {
      * @throws IllegalArgumentException если ключ/фраза не прошли проверку
      */
     public static String recoverAccount(Context context, String input) {
-        String normalized;
-        String mnemonic = null;
-        if (isValidMnemonic(input)) {
-            mnemonic = normalizeMnemonic(input);
-            normalized = derivePrivateKeyFromMnemonic(input);
-        } else {
-            normalized = normalizePrivateKey(input);
-        }
+        synchronized (ADDRESS_CREATION_LOCK) {
+            String normalized;
+            String mnemonic = null;
+            if (isValidMnemonic(input)) {
+                mnemonic = normalizeMnemonic(input);
+                normalized = derivePrivateKeyFromMnemonic(input);
+            } else {
+                normalized = normalizePrivateKey(input);
+            }
 
-        if (normalized == null) {
-            throw new IllegalArgumentException("invalid_private_key");
-        }
-        BigInteger value = new BigInteger(normalized, 16);
-        if (value.signum() <= 0 || value.compareTo(SECP256K1_ORDER) >= 0) {
-            throw new IllegalArgumentException("invalid_private_key");
-        }
+            if (normalized == null) {
+                throw new IllegalArgumentException("invalid_private_key");
+            }
+            BigInteger value = new BigInteger(normalized, 16);
+            if (value.signum() <= 0 || value.compareTo(SECP256K1_ORDER) >= 0) {
+                throw new IllegalArgumentException("invalid_private_key");
+            }
 
-        ECKeyPair keyPair;
-        String address;
-        try {
-            keyPair = ECKeyPair.create(value);
-            address = "0x" + Keys.getAddress(keyPair);
-        } catch (Throwable t) {
-            throw new IllegalArgumentException("invalid_private_key", t);
-        }
+            ECKeyPair keyPair;
+            String address;
+            try {
+                keyPair = ECKeyPair.create(value);
+                address = "0x" + Keys.getAddress(keyPair);
+            } catch (Throwable t) {
+                throw new IllegalArgumentException("invalid_private_key", t);
+            }
 
-        SharedPreferences.Editor secureEditor = securePrefs(context)
-                .edit()
-                .putString(KEY_PRIVATE_KEY, "0x" + normalized);
-        if (mnemonic == null) {
-            secureEditor.remove(KEY_MNEMONIC);
-        } else {
-            secureEditor.putString(KEY_MNEMONIC, mnemonic);
+            SharedPreferences.Editor secureEditor = writableSecretPrefs(context)
+                    .edit()
+                    .putString(KEY_PRIVATE_KEY, "0x" + normalized);
+            if (mnemonic == null) {
+                secureEditor.remove(KEY_MNEMONIC);
+            } else {
+                secureEditor.putString(KEY_MNEMONIC, mnemonic);
+            }
+            boolean stored;
+            try {
+                stored = secureEditor.commit();
+            } catch (Throwable t) {
+                throw new SecureStorageUnavailableException();
+            }
+            if (!stored) {
+                throw new SecureStorageUnavailableException();
+            }
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_ADDRESS, address)
+                    .apply();
+            return address;
         }
-        secureEditor.apply();
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_ADDRESS, address)
-                .apply();
-        return address;
     }
 
     /** Считает балансы всех адресов по цепочке: награды + входящие - исходящие - комиссии. */

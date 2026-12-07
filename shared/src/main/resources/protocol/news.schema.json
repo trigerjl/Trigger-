@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://triger.poc/protocol/news.schema.json",
+  "title": "Triger news broadcast",
+  "type": "object",
+  "required": ["type", "id", "authorAddress", "text", "timestamp", "signature"],
+  "properties": {
+    "type": { "const": "NEWS_BROADCAST" },
+    "id": { "type": "string" },
+    "authorAddress": { "type": "string" },
+    "authorNickname": { "type": "string" },
+    "text": { "type": "string" },
+    "timestamp": { "type": "integer" },
+    "signature": { "type": "string" },
+    "validator": { "type": "string" },
+    "hash": { "type": "string" }
+  },
+  "additionalProperties": true
+}

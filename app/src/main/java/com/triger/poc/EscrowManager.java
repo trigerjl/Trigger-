@@ -9,6 +9,8 @@ import android.util.Log;
 
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
+import com.triger.poc.shared.TradeStateMachine;
+
 import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 import org.web3j.crypto.Keys;
@@ -80,8 +82,7 @@ public final class EscrowManager {
     }
 
     private static SharedPreferences securePrefs(Context context) {
-        SharedPreferences secure = SecurePrefs.get(context);
-        return secure != null ? secure : prefs(context);
+        return SecurePrefs.getReadable(context);
     }
 
     private static String secureKeyId(String dealId) {
@@ -92,18 +93,53 @@ public final class EscrowManager {
         if (dealId == null || dealId.isEmpty()) {
             return "";
         }
-        String value = securePrefs(context).getString(secureKeyId(dealId), "");
-        return value == null ? "" : value;
+        try {
+            String value = securePrefs(context).getString(secureKeyId(dealId), "");
+            return value == null ? "" : value;
+        } catch (Throwable t) {
+            Log.w(TAG, "failed to read escrow key for " + dealId, t);
+            return "";
+        }
     }
 
-    private static void storeEscrowKey(Context context, String dealId, String privateKey) {
+    private static boolean storeEscrowKey(Context context, String dealId, String privateKey) {
         if (dealId == null || dealId.isEmpty()
                 || privateKey == null || privateKey.trim().isEmpty()) {
-            return;
+            return true;
         }
-        securePrefs(context).edit()
-                .putString(secureKeyId(dealId), privateKey.trim())
-                .apply();
+        SharedPreferences secure = SecurePrefs.get(context);
+        if (secure == null) {
+            throw new SecureStorageUnavailableException();
+        }
+        boolean stored;
+        try {
+            stored = secure.edit()
+                    .putString(secureKeyId(dealId), privateKey.trim())
+                    .commit();
+        } catch (Throwable t) {
+            Log.w(TAG, "failed to persist escrow key for " + dealId, t);
+            throw new SecureStorageUnavailableException();
+        }
+        if (!stored) {
+            Log.e(TAG, "failed to persist escrow key for " + dealId);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Проверяет, что ключ эскроу можно безопасно сохранить (Keystore доступен).
+     * Для сделок без ключа (например, уже завершённых) ограничение не действует.
+     */
+    private static boolean canPersistEscrowKey(Context context, EscrowDeal deal) {
+        if (deal == null) {
+            return false;
+        }
+        String key = deal.getEscrowPrivateKey();
+        if (key == null || key.trim().isEmpty()) {
+            return true;
+        }
+        return SecurePrefs.get(context) != null;
     }
 
     /**
@@ -122,10 +158,23 @@ public final class EscrowManager {
         }
         String legacy = deal.getEscrowPrivateKey();
         if (legacy != null && !legacy.trim().isEmpty()) {
-            storeEscrowKey(context, deal.getId(), legacy);
+            if (SecurePrefs.get(context) == null) {
+                return;
+            }
+            // Если зашифрованную копию сохранить не удалось, оставляем legacy
+            // JSON нетронутым — иначе ключ будет потерян.
+            try {
+                if (!storeEscrowKey(context, deal.getId(), legacy)) {
+                    return;
+                }
+            } catch (SecureStorageUnavailableException e) {
+                Log.w(TAG, "secure storage unavailable; keeping legacy escrow key for "
+                        + deal.getId());
+                return;
+            }
             prefs(context).edit()
                     .putString(DEAL_PREFIX + deal.getId(), deal.toJson().toString())
-                    .apply();
+                    .commit();
         }
     }
 
@@ -135,8 +184,13 @@ public final class EscrowManager {
             return null;
         }
         CryptoUtils.setupBouncyCastle();
-        String buyer = TransferManager.normalizeAddress(
-                KeyManager.getOrCreateAddress(context));
+        final String localAddress;
+        try {
+            localAddress = KeyManager.getOrCreateAddress(context);
+        } catch (SecureStorageUnavailableException e) {
+            return null;
+        }
+        String buyer = TransferManager.normalizeAddress(localAddress);
         String seller = TransferManager.normalizeAddress(item.getSellerAddress());
         if (!TransferManager.isValidAddress(buyer)
                 || !TransferManager.isValidAddress(seller)
@@ -206,6 +260,10 @@ public final class EscrowManager {
                 || !TransferManager.isValidAddress(cleanEscrow)) {
             return null;
         }
+        if (escrowPrivateKey != null && !escrowPrivateKey.trim().isEmpty()
+                && SecurePrefs.get(context) == null) {
+            return null;
+        }
         long now = System.currentTimeMillis();
         String safeAmount = amountText == null ? "0" : amountText;
         String safeEscrowAmount = escrowAmountText == null ? safeAmount : escrowAmountText;
@@ -245,9 +303,25 @@ public final class EscrowManager {
                 return TransferManager.Result.error(
                         context.getString(R.string.market_escrow_error_missing));
             }
+            if (!canPersistEscrowKey(context, deal)) {
+                return TransferManager.Result.error(
+                        context.getString(R.string.error_secure_storage_unavailable));
+            }
             if (!STATUS_ESCROW.equals(deal.getStatus())) {
                 return TransferManager.Result.error(
                         context.getString(R.string.market_escrow_error_status));
+            }
+            String queuedReleased = deal.getReleasedTxId();
+            String queuedRefunded = deal.getRefundedTxId();
+            if (!queuedReleased.isEmpty() || !queuedRefunded.isEmpty()) {
+                boolean alreadyDone = releaseToBuyer
+                        ? !queuedRefunded.isEmpty() : !queuedReleased.isEmpty();
+                return alreadyDone
+                        ? TransferManager.Result.success(context.getString(releaseToBuyer
+                                ? R.string.dispute_resolved_buyer
+                                : R.string.dispute_resolved_seller))
+                        : TransferManager.Result.error(
+                                context.getString(R.string.market_escrow_error_status));
             }
             ECKeyPair keyPair = keyPairFromHex(deal.getEscrowPrivateKey());
             if (keyPair == null) {
@@ -269,7 +343,8 @@ public final class EscrowManager {
                 deal.setReleasedTxId(result.txId);
             }
             if (isTxConfirmed(context, result.txId)) {
-                deal.setStatus(releaseToBuyer ? STATUS_REFUNDED : STATUS_COMPLETED);
+                applyEscrowStatus(deal, releaseToBuyer
+                        ? STATUS_REFUNDED : STATUS_COMPLETED);
             }
             deal.setUpdatedAt(now);
             saveDeal(context, deal);
@@ -289,7 +364,19 @@ public final class EscrowManager {
                 return TransferManager.Result.error(
                         context.getString(R.string.market_escrow_error_missing));
             }
+            if (!canPersistEscrowKey(context, deal)) {
+                return TransferManager.Result.error(
+                        context.getString(R.string.error_secure_storage_unavailable));
+            }
             if (!STATUS_ESCROW.equals(deal.getStatus())) {
+                return TransferManager.Result.error(
+                        context.getString(R.string.market_escrow_error_status));
+            }
+            if (!deal.getReleasedTxId().isEmpty()) {
+                return TransferManager.Result.success(
+                        context.getString(R.string.exchange_confirm_done));
+            }
+            if (!deal.getRefundedTxId().isEmpty()) {
                 return TransferManager.Result.error(
                         context.getString(R.string.market_escrow_error_status));
             }
@@ -308,7 +395,7 @@ public final class EscrowManager {
             deal.setReleasedTxId(result.txId);
             deal.setUpdatedAt(now);
             if (isTxConfirmed(context, result.txId)) {
-                deal.setStatus(STATUS_COMPLETED);
+                applyEscrowStatus(deal, STATUS_COMPLETED);
             }
             saveDeal(context, deal);
             KeyManager.refreshLocalBalance(context);
@@ -332,6 +419,10 @@ public final class EscrowManager {
             return TransferManager.Result.error(
                     context.getString(R.string.market_escrow_error_missing));
         }
+        if (!canPersistEscrowKey(context, deal)) {
+            return TransferManager.Result.error(
+                    context.getString(R.string.error_secure_storage_unavailable));
+        }
         if (!STATUS_PENDING.equals(deal.getStatus())) {
             return TransferManager.Result.error(
                     context.getString(R.string.market_escrow_error_status));
@@ -340,7 +431,7 @@ public final class EscrowManager {
                 context, deal.getEscrowAddress(), deal.getEscrowAmountText());
         if (result.success) {
             long now = System.currentTimeMillis();
-            deal.setStatus(STATUS_ESCROW);
+            applyEscrowStatus(deal, STATUS_ESCROW);
             deal.setDeadline(now + HOLD_PERIOD_MS);
             deal.setUpdatedAt(now);
             saveDeal(context, deal);
@@ -365,7 +456,19 @@ public final class EscrowManager {
             return TransferManager.Result.error(
                     context.getString(R.string.market_escrow_error_missing));
         }
+        if (!canPersistEscrowKey(context, deal)) {
+            return TransferManager.Result.error(
+                    context.getString(R.string.error_secure_storage_unavailable));
+        }
         if (!STATUS_ESCROW.equals(deal.getStatus())) {
+            return TransferManager.Result.error(
+                    context.getString(R.string.market_escrow_error_status));
+        }
+        if (!deal.getReleasedTxId().isEmpty()) {
+            return TransferManager.Result.success(
+                    context.getString(R.string.exchange_confirm_done));
+        }
+        if (!deal.getRefundedTxId().isEmpty()) {
             return TransferManager.Result.error(
                     context.getString(R.string.market_escrow_error_status));
         }
@@ -382,7 +485,7 @@ public final class EscrowManager {
             deal.setReleasedTxId(result.txId);
             deal.setUpdatedAt(now);
             if (isTxConfirmed(context, result.txId)) {
-                deal.setStatus(STATUS_COMPLETED);
+                applyEscrowStatus(deal, STATUS_COMPLETED);
                 new ReviewManager(context).scheduleAutoReview(deal);
             }
             saveDeal(context, deal);
@@ -417,7 +520,7 @@ public final class EscrowManager {
             new ReviewManager(context).processDueReviews();
             long now = System.currentTimeMillis();
             for (EscrowDeal deal : getDeals(context)) {
-                if (!STATUS_ESCROW.equals(deal.getStatus())) {
+                if (!TradeStateMachine.canExpireEscrow(deal.getStatus())) {
                     continue;
                 }
                 if (hasQueuedFinalization(deal) && !expireQueuedFinalization(context, deal)) {
@@ -491,6 +594,10 @@ public final class EscrowManager {
     }
 
     private static boolean refundDeal(Context context, EscrowDeal deal) {
+        if (!canPersistEscrowKey(context, deal)) {
+            Log.w(TAG, "refund skipped: secure storage unavailable for " + deal.getId());
+            return false;
+        }
         ECKeyPair keyPair = keyPairFromHex(deal.getEscrowPrivateKey());
         if (keyPair == null) {
             Log.w(TAG, "refund impossible: no escrow key for " + deal.getId());
@@ -505,7 +612,7 @@ public final class EscrowManager {
             deal.setRefundedTxId(result.txId);
             deal.setUpdatedAt(now);
             if (isTxConfirmed(context, result.txId)) {
-                deal.setStatus(STATUS_REFUNDED);
+                applyEscrowStatus(deal, STATUS_REFUNDED);
             }
             saveDeal(context, deal);
             notifyDealsChanged(context);
@@ -721,15 +828,45 @@ public final class EscrowManager {
         return false;
     }
 
+    /**
+     * Применяет переход статуса эскроу через общий TradeStateMachine.
+     * Недопустимый переход не меняет статус и не откатывает терминальное
+     * состояние; повтор текущего статуса считается идемпотентным.
+     */
+    private static boolean applyEscrowStatus(EscrowDeal deal, String target) {
+        if (deal == null) {
+            return false;
+        }
+        String current = deal.getStatus();
+        if (!TradeStateMachine.canTransitionEscrow(current, target)) {
+            Log.w(TAG, "rejected escrow status transition " + current + " -> " + target);
+            return false;
+        }
+        if (!target.equals(current)) {
+            deal.setStatus(target);
+        }
+        return true;
+    }
+
     private static void saveDeal(Context context, EscrowDeal deal) {
         if (context == null || deal == null || deal.getId().isEmpty()) {
             return;
         }
         synchronized (LOCK) {
-            storeEscrowKey(context, deal.getId(), deal.getEscrowPrivateKey());
+            try {
+                if (!storeEscrowKey(context, deal.getId(), deal.getEscrowPrivateKey())) {
+                    Log.e(TAG, "refusing to save deal without escrow key: " + deal.getId());
+                    return;
+                }
+            } catch (SecureStorageUnavailableException e) {
+                // Не роняем приложение: без Keystore сделку нельзя сохранить
+                // безопасно, поэтому оставляем прежнее состояние на диске.
+                Log.w(TAG, "secure storage unavailable; deal not saved: " + deal.getId());
+                return;
+            }
             prefs(context).edit()
                     .putString(DEAL_PREFIX + deal.getId(), deal.toJson().toString())
-                    .apply();
+                    .commit();
         }
     }
 
@@ -793,13 +930,13 @@ public final class EscrowManager {
                 String released = deal.getReleasedTxId();
                 String refunded = deal.getRefundedTxId();
                 if (!released.isEmpty() && isTxConfirmed(context, released)) {
-                    deal.setStatus(STATUS_COMPLETED);
+                    applyEscrowStatus(deal, STATUS_COMPLETED);
                     deal.setUpdatedAt(System.currentTimeMillis());
                     saveDeal(context, deal);
                     new ReviewManager(context).scheduleAutoReview(deal);
                     changed = true;
                 } else if (!refunded.isEmpty() && isTxConfirmed(context, refunded)) {
-                    deal.setStatus(STATUS_REFUNDED);
+                    applyEscrowStatus(deal, STATUS_REFUNDED);
                     deal.setUpdatedAt(System.currentTimeMillis());
                     saveDeal(context, deal);
                     changed = true;

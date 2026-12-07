@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://triger.poc/protocol/chat-message.schema.json",
+  "title": "Triger chat message body (after WireProtocol.CHAT_MESSAGE prefix)",
+  "type": "object",
+  "required": ["id", "text"],
+  "properties": {
+    "id": { "type": "string" },
+    "text": { "type": "string" },
+    "type": { "type": "string", "enum": ["text", "audio"] },
+    "audio": { "type": "string", "description": "Base64 только для type=audio" },
+    "replyTo": { "type": "integer", "minimum": 0 },
+    "replyPreview": { "type": "string", "maxLength": 1000 }
+  },
+  "additionalProperties": true
+}

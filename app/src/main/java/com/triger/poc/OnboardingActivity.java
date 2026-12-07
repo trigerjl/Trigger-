@@ -57,8 +57,13 @@ public class OnboardingActivity extends AppCompatActivity {
         });
         setContentView(R.layout.activity_onboarding);
 
-        KeyManager.getOrCreateAddress(this);
-        mnemonic = KeyManager.getMnemonic(this);
+        try {
+            KeyManager.getOrCreateAddress(this);
+            mnemonic = KeyManager.getMnemonic(this);
+        } catch (SecureStorageUnavailableException e) {
+            SecureStorageDialog.showAndFinish(this);
+            return;
+        }
 
         stepViews = new View[]{
                 findViewById(R.id.step_onboarding_welcome),

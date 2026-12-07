@@ -179,6 +179,11 @@
 
     <string name="network_searching_global">Recherche de nœuds sur le réseau mondial…</string>
     <string name="network_local_format">Réseau local : %1$d nœuds</string>
+    <string name="network_peers_format">%1$d pairs</string>
+    <string name="network_height_format">Bloc #%1$d</string>
+    <string name="network_connected">Connecté</string>
+    <string name="network_synced">Synchronisé</string>
+    <string name="sync_in_progress">Synchronisation...</string>
     <string name="network_switched_format">Connexion basculée vers %1$s</string>
     <string name="network_other">Autre réseau</string>
     <string name="network_none">Aucun réseau</string>
@@ -427,4 +432,6 @@
         <item>Lynx</item>
         <item>Coyote</item>
     </string-array>
+
+    <string name="error_secure_storage_unavailable">Secure storage is unavailable, so new keys cannot be created safely. Check device security settings and try again.</string>
 </resources>

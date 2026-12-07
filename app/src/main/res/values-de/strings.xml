@@ -179,6 +179,11 @@
 
     <string name="network_searching_global">Knoten im globalen Netzwerk werden gesucht…</string>
     <string name="network_local_format">Lokales Netzwerk: %1$d Knoten</string>
+    <string name="network_peers_format">%1$d Peers</string>
+    <string name="network_height_format">Block #%1$d</string>
+    <string name="network_connected">Verbunden</string>
+    <string name="network_synced">Synchronisiert</string>
+    <string name="sync_in_progress">Synchronisierung...</string>
     <string name="network_switched_format">Verbindung gewechselt zu %1$s</string>
     <string name="network_other">Anderes Netzwerk</string>
     <string name="network_none">Kein Netzwerk</string>
@@ -427,4 +432,6 @@
         <item>Luchs</item>
         <item>Kojote</item>
     </string-array>
+
+    <string name="error_secure_storage_unavailable">Secure storage is unavailable, so new keys cannot be created safely. Check device security settings and try again.</string>
 </resources>

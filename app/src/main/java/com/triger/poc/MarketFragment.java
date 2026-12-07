@@ -166,8 +166,12 @@ public class MarketFragment extends Fragment {
     }
 
     private String localAddress() {
-        return TransferManager.normalizeAddress(
-                KeyManager.getOrCreateAddress(requireContext()));
+        try {
+            return TransferManager.normalizeAddress(
+                    KeyManager.getOrCreateAddress(requireContext()));
+        } catch (SecureStorageUnavailableException e) {
+            return "";
+        }
     }
 
     private String localNickname() {

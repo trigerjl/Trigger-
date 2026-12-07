@@ -13,6 +13,11 @@ import androidx.security.crypto.MasterKey;
  *
  * Мастер-ключ создаётся и хранится в Android Keystore (AES256_GCM), поэтому
  * сами данные на диске зашифрованы AES256-SIV (ключи) / AES256-GCM (значения).
+ *
+ * {@link #get(Context)} возвращает только реально зашифрованное хранилище и
+ * никогда не открывает plaintext-файл для записи. Если Keystore недоступен,
+ * новые секреты не сохраняются (fail-closed). Для чтения уже существующих
+ * секретов из старых версий используйте {@link #getReadable(Context)}.
  */
 public final class SecurePrefs {
 
@@ -21,6 +26,7 @@ public final class SecurePrefs {
 
     private static volatile SharedPreferences instance;
     private static volatile boolean encrypted;
+    private static volatile boolean initialized;
 
     private SecurePrefs() {
     }
@@ -34,6 +40,10 @@ public final class SecurePrefs {
         return encrypted;
     }
 
+    /**
+     * Зашифрованное хранилище или null, если шифрование недоступно.
+     * Вызывающий код обязан трактовать null как запрет записи секретов.
+     */
     public static SharedPreferences get(Context context) {
         if (context == null) {
             return null;
@@ -43,11 +53,28 @@ public final class SecurePrefs {
             return cached;
         }
         synchronized (SecurePrefs.class) {
-            if (instance == null) {
+            if (!initialized) {
                 instance = create(context.getApplicationContext());
+                initialized = true;
             }
             return instance;
         }
+    }
+
+    /**
+     * Хранилище для чтения: шифрованное, если доступно, иначе старый
+     * plaintext-файл (только чтение существующих legacy-секретов).
+     */
+    public static SharedPreferences getReadable(Context context) {
+        if (context == null) {
+            return null;
+        }
+        SharedPreferences secure = get(context);
+        if (secure != null) {
+            return secure;
+        }
+        return context.getApplicationContext()
+                .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE);
     }
 
     private static SharedPreferences create(Context appContext) {
@@ -65,10 +92,10 @@ public final class SecurePrefs {
             return prefs;
         } catch (Throwable t) {
             // Keystore может быть недоступен на отдельных прошивках/эмуляторах.
-            // Не роняем приложение, но фиксируем деградацию в логах.
-            Log.e(TAG, "EncryptedSharedPreferences unavailable, using plain fallback", t);
+            // Не роняем приложение, но запрещаем запись новых секретов.
+            Log.e(TAG, "EncryptedSharedPreferences unavailable; secret writes disabled", t);
             encrypted = false;
-            return appContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE);
+            return null;
         }
     }
 }

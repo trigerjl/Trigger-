@@ -42,6 +42,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.triger.poc.shared.Contact;
+import com.triger.poc.shared.ProtocolJson;
+import com.triger.poc.shared.ProtocolVersion;
 import com.triger.poc.shared.WireProtocol;
 
 import computer.iroh.BiStream;
@@ -439,20 +441,23 @@ public class IrohNode {
         }
 
         if (ctx != null) {
-            android.content.SharedPreferences prefs = secureIdentityPrefs(ctx);
-            if (prefs != null) {
-                prefs.edit()
+            android.content.SharedPreferences secure = SecurePrefs.get(ctx);
+            if (secure != null) {
+                secure.edit()
                         .putString(KEY_SECRET, Base64.encodeToString(bytes, Base64.NO_WRAP))
                         .apply();
+                Log.i(TAG, "Iroh: generated and saved new secret key");
+            } else {
+                Log.w(TAG, "Iroh: secure storage unavailable, identity is ephemeral");
             }
-            Log.i(TAG, "Iroh: generated and saved new secret key");
         }
         return bytes;
     }
 
     /**
-     * Шифрованное хранилище идентичности Iroh. Секретный ключ, сохранённый
-     * предыдущими версиями в открытом SharedPreferences, переносится сюда.
+     * Хранилище идентичности Iroh для чтения. Секретный ключ, сохранённый
+     * предыдущими версиями в открытом SharedPreferences, переносится в
+     * шифрованное хранилище только если оно доступно.
      */
     private static android.content.SharedPreferences secureIdentityPrefs(Context ctx) {
         if (ctx == null) {
@@ -462,8 +467,8 @@ public class IrohNode {
         android.content.SharedPreferences legacy =
                 ctx.getSharedPreferences(IDENTITY_PREFS, Context.MODE_PRIVATE);
         String legacySecret = legacy.getString(KEY_SECRET, null);
-        if (legacySecret != null && !legacySecret.isEmpty()) {
-            if (secure != null && !secure.contains(KEY_SECRET)) {
+        if (legacySecret != null && !legacySecret.isEmpty() && secure != null) {
+            if (!secure.contains(KEY_SECRET)) {
                 secure.edit().putString(KEY_SECRET, legacySecret).apply();
             }
             legacy.edit().remove(KEY_SECRET).apply();
@@ -1170,12 +1175,12 @@ public class IrohNode {
         }
         try {
             JSONObject body = new JSONObject(text);
-            messageId = body.optString("id", "").trim();
-            text = body.optString("text", "");
-            messageType = body.optString("type", ChatDatabase.TYPE_TEXT);
-            audioBase64 = body.optString("audio", "");
-            replyToId = Math.max(0, body.optLong("replyTo", 0));
-            replyPreview = body.optString("replyPreview", "");
+            messageId = body.optString(ProtocolJson.Chat.ID, "").trim();
+            text = body.optString(ProtocolJson.Chat.TEXT, "");
+            messageType = body.optString(ProtocolJson.Chat.TYPE, ChatDatabase.TYPE_TEXT);
+            audioBase64 = body.optString(ProtocolJson.Chat.AUDIO, "");
+            replyToId = Math.max(0, body.optLong(ProtocolJson.Chat.REPLY_TO, 0));
+            replyPreview = body.optString(ProtocolJson.Chat.REPLY_PREVIEW, "");
             if (replyPreview.length() > 1000) {
                 replyPreview = replyPreview.substring(0, 1000);
             }
@@ -3832,11 +3837,13 @@ public class IrohNode {
         final String wirePayload;
         try {
             JSONObject body = new JSONObject();
-            body.put("id", messageId);
-            body.put("text", payload);
+            body.put(ProtocolVersion.FIELD, ProtocolVersion.CURRENT);
+            body.put(ProtocolJson.Chat.ID, messageId);
+            body.put(ProtocolJson.Chat.TEXT, payload);
             if (replyToId > 0) {
-                body.put("replyTo", replyToId);
-                body.put("replyPreview", replyPreview == null ? "" : replyPreview);
+                body.put(ProtocolJson.Chat.REPLY_TO, replyToId);
+                body.put(ProtocolJson.Chat.REPLY_PREVIEW,
+                        replyPreview == null ? "" : replyPreview);
             }
             wirePayload = CHAT_MSG_PREFIX + body;
         } catch (Throwable t) {
@@ -3891,13 +3898,15 @@ public class IrohNode {
         final String wirePayload;
         try {
             JSONObject body = new JSONObject();
-            body.put("id", messageId);
-            body.put("text", "");
-            body.put("type", ChatDatabase.TYPE_AUDIO);
-            body.put("audio", audio);
+            body.put(ProtocolVersion.FIELD, ProtocolVersion.CURRENT);
+            body.put(ProtocolJson.Chat.ID, messageId);
+            body.put(ProtocolJson.Chat.TEXT, "");
+            body.put(ProtocolJson.Chat.TYPE, ChatDatabase.TYPE_AUDIO);
+            body.put(ProtocolJson.Chat.AUDIO, audio);
             if (replyToId > 0) {
-                body.put("replyTo", replyToId);
-                body.put("replyPreview", replyPreview == null ? "" : replyPreview);
+                body.put(ProtocolJson.Chat.REPLY_TO, replyToId);
+                body.put(ProtocolJson.Chat.REPLY_PREVIEW,
+                        replyPreview == null ? "" : replyPreview);
             }
             wirePayload = CHAT_MSG_PREFIX + body;
         } catch (Throwable t) {

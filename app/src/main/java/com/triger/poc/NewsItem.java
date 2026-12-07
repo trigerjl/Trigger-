@@ -1,5 +1,6 @@
 package com.triger.poc;
 
+import com.triger.poc.shared.ProtocolJson;
 import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 
@@ -75,9 +76,9 @@ public class NewsItem {
         }
         try {
             JSONObject object = new JSONObject();
-            object.put("validator", authorAddress);
-            object.put("signature", signature);
-            object.put("hash", signingPayload());
+            object.put(ProtocolJson.News.VALIDATOR, authorAddress);
+            object.put(ProtocolJson.News.SIGNATURE, signature);
+            object.put(ProtocolJson.News.HASH, signingPayload());
             return BlockStorage.verifyBlockSignature(object);
         } catch (Throwable t) {
             return false;
@@ -91,13 +92,13 @@ public class NewsItem {
     public JSONObject toJson() {
         JSONObject object = new JSONObject();
         try {
-            object.put("type", "NEWS_BROADCAST");
-            object.put("id", id);
-            object.put("authorAddress", authorAddress);
-            object.put("authorNickname", authorNickname);
-            object.put("text", text);
-            object.put("timestamp", timestamp);
-            object.put("signature", signature);
+            object.put(ProtocolJson.News.TYPE, ProtocolJson.News.TYPE_VALUE);
+            object.put(ProtocolJson.News.ID, id);
+            object.put(ProtocolJson.News.AUTHOR_ADDRESS, authorAddress);
+            object.put(ProtocolJson.News.AUTHOR_NICKNAME, authorNickname);
+            object.put(ProtocolJson.News.TEXT, text);
+            object.put(ProtocolJson.News.TIMESTAMP, timestamp);
+            object.put(ProtocolJson.News.SIGNATURE, signature);
         } catch (Throwable ignored) {
             android.util.Log.e("NewsItem", "Ignored exception in NewsItem", ignored);
         }
@@ -109,11 +110,11 @@ public class NewsItem {
             return null;
         }
         return new NewsItem(
-                object.optString("id", ""),
-                object.optString("authorAddress", ""),
-                object.optString("authorNickname", ""),
-                object.optString("text", ""),
-                object.optLong("timestamp", 0L),
-                object.optString("signature", ""));
+                object.optString(ProtocolJson.News.ID, ""),
+                object.optString(ProtocolJson.News.AUTHOR_ADDRESS, ""),
+                object.optString(ProtocolJson.News.AUTHOR_NICKNAME, ""),
+                object.optString(ProtocolJson.News.TEXT, ""),
+                object.optLong(ProtocolJson.News.TIMESTAMP, 0L),
+                object.optString(ProtocolJson.News.SIGNATURE, ""));
     }
 }

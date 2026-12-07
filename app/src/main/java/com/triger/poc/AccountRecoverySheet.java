@@ -231,6 +231,8 @@ public class AccountRecoverySheet extends BottomSheetDialogFragment {
                     getString(R.string.account_recovered_toast, address),
                     Toast.LENGTH_LONG).show();
             promptImportBackup();
+        } catch (SecureStorageUnavailableException e) {
+            showError(errorView, getString(R.string.error_secure_storage_unavailable));
         } catch (IllegalArgumentException e) {
             showError(errorView, getString(R.string.error_private_key_invalid));
         }

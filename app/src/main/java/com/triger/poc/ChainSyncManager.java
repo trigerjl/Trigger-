@@ -4,6 +4,8 @@ import android.content.Context;
 import android.text.TextUtils;
 import android.util.Log;
 
+import com.triger.poc.shared.ProtocolVersion;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -111,6 +113,7 @@ public final class ChainSyncManager {
                 validators.put(validator);
             }
             JSONObject response = new JSONObject();
+            response.put(ProtocolVersion.FIELD, ProtocolVersion.CURRENT);
             response.put("height", height);
             response.put("lastHash", storage.getLastBlockHash());
             response.put("blocks", blocks);
@@ -343,6 +346,7 @@ public final class ChainSyncManager {
             }
             int requestHeight = Math.max(0, height);
             JSONObject request = new JSONObject();
+            request.put(ProtocolVersion.FIELD, ProtocolVersion.CURRENT);
             request.put("height", requestHeight);
             request.put("lastHash", knownHash == null ? "" : knownHash);
             requestSender.accept(GET_CHAIN_REQ_PREFIX + request.toString());

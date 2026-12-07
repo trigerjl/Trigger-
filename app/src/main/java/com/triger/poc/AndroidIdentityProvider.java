@@ -18,7 +18,11 @@ public final class AndroidIdentityProvider implements IdentityProvider {
 
     @Override
     public String getAddress() {
-        return KeyManager.getOrCreateAddress(appContext);
+        try {
+            return KeyManager.getOrCreateAddress(appContext);
+        } catch (SecureStorageUnavailableException e) {
+            return "";
+        }
     }
 
     @Override

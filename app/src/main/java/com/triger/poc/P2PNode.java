@@ -3,6 +3,9 @@ package com.triger.poc;
 import android.content.Context;
 import android.util.Log;
 
+import com.triger.poc.shared.ProtocolJson;
+import com.triger.poc.shared.ProtocolValidation;
+
 import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.handshake.ServerHandshake;
@@ -1000,6 +1003,15 @@ public class P2PNode {
             String data = obj.optString("data", "");
             String validator = obj.optString("validator", "");
             if (!obj.has("hash")) {
+                return;
+            }
+            ProtocolValidation.Result validation =
+                    ProtocolValidation.validate(message, ProtocolJson.Block.REQUIRED);
+            if (!validation.accepted()) {
+                String dropMessage = "Protocol: dropped P2P block from " + remoteHost
+                        + ": " + validation.describe();
+                Log.w(TAG, dropMessage);
+                NetworkFileLogger.log(TAG, dropMessage);
                 return;
             }
             int index = obj.optInt("index", -1);

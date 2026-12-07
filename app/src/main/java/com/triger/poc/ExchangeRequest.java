@@ -1,5 +1,6 @@
 package com.triger.poc;
 
+import com.triger.poc.shared.ProtocolJson;
 import org.json.JSONObject;
 import org.web3j.crypto.ECKeyPair;
 
@@ -143,9 +144,9 @@ public class ExchangeRequest {
         }
         try {
             JSONObject object = new JSONObject();
-            object.put("validator", initiatorAddress());
-            object.put("signature", signature);
-            object.put("hash", signingPayload());
+            object.put(ProtocolJson.ExchangeRequest.VALIDATOR, initiatorAddress());
+            object.put(ProtocolJson.ExchangeRequest.SIGNATURE, signature);
+            object.put(ProtocolJson.ExchangeRequest.HASH, signingPayload());
             return BlockStorage.verifyBlockSignature(object);
         } catch (Throwable t) {
             return false;
@@ -159,20 +160,20 @@ public class ExchangeRequest {
     public JSONObject toJson() {
         JSONObject object = new JSONObject();
         try {
-            object.put("type", "P2P_EXCHANGE_REQUEST");
-            object.put("id", id);
-            object.put("offerId", offerId);
-            object.put("requestType", type);
-            object.put("buyerAddress", buyerAddress);
-            object.put("sellerAddress", sellerAddress);
-            object.put("amountTRG", amountTRG);
-            object.put("priceFiat", priceFiat);
-            object.put("currency", currency);
-            object.put("paymentMethod", paymentMethod);
-            object.put("paymentDetails", paymentDetails);
-            object.put("escrowAddress", escrowAddress);
-            object.put("timestamp", timestamp);
-            object.put("signature", signature);
+            object.put(ProtocolJson.ExchangeRequest.TYPE, ProtocolJson.ExchangeRequest.TYPE_VALUE);
+            object.put(ProtocolJson.ExchangeRequest.ID, id);
+            object.put(ProtocolJson.ExchangeRequest.OFFER_ID, offerId);
+            object.put(ProtocolJson.ExchangeRequest.REQUEST_TYPE, type);
+            object.put(ProtocolJson.ExchangeRequest.BUYER_ADDRESS, buyerAddress);
+            object.put(ProtocolJson.ExchangeRequest.SELLER_ADDRESS, sellerAddress);
+            object.put(ProtocolJson.ExchangeRequest.AMOUNT_TRG, amountTRG);
+            object.put(ProtocolJson.ExchangeRequest.PRICE_FIAT, priceFiat);
+            object.put(ProtocolJson.ExchangeRequest.CURRENCY, currency);
+            object.put(ProtocolJson.ExchangeRequest.PAYMENT_METHOD, paymentMethod);
+            object.put(ProtocolJson.ExchangeRequest.PAYMENT_DETAILS, paymentDetails);
+            object.put(ProtocolJson.ExchangeRequest.ESCROW_ADDRESS, escrowAddress);
+            object.put(ProtocolJson.ExchangeRequest.TIMESTAMP, timestamp);
+            object.put(ProtocolJson.ExchangeRequest.SIGNATURE, signature);
         } catch (Throwable ignored) {
             android.util.Log.e("ExchangeRequest", "Ignored exception in ExchangeRequest", ignored);
         }
@@ -184,18 +185,18 @@ public class ExchangeRequest {
             return null;
         }
         return new ExchangeRequest(
-                object.optString("id", ""),
-                object.optString("offerId", ""),
-                object.optString("requestType", object.optString("type", "")),
-                object.optString("buyerAddress", ""),
-                object.optString("sellerAddress", ""),
-                object.optDouble("amountTRG", 0.0),
-                object.optDouble("priceFiat", 0.0),
-                object.optString("currency", ""),
-                object.optString("paymentMethod", ""),
-                object.optString("paymentDetails", ""),
-                object.optString("escrowAddress", ""),
-                object.optLong("timestamp", 0L),
-                object.optString("signature", ""));
+                object.optString(ProtocolJson.ExchangeRequest.ID, ""),
+                object.optString(ProtocolJson.ExchangeRequest.OFFER_ID, ""),
+                object.optString(ProtocolJson.ExchangeRequest.REQUEST_TYPE, object.optString(ProtocolJson.ExchangeRequest.TYPE, "")),
+                object.optString(ProtocolJson.ExchangeRequest.BUYER_ADDRESS, ""),
+                object.optString(ProtocolJson.ExchangeRequest.SELLER_ADDRESS, ""),
+                object.optDouble(ProtocolJson.ExchangeRequest.AMOUNT_TRG, 0.0),
+                object.optDouble(ProtocolJson.ExchangeRequest.PRICE_FIAT, 0.0),
+                object.optString(ProtocolJson.ExchangeRequest.CURRENCY, ""),
+                object.optString(ProtocolJson.ExchangeRequest.PAYMENT_METHOD, ""),
+                object.optString(ProtocolJson.ExchangeRequest.PAYMENT_DETAILS, ""),
+                object.optString(ProtocolJson.ExchangeRequest.ESCROW_ADDRESS, ""),
+                object.optLong(ProtocolJson.ExchangeRequest.TIMESTAMP, 0L),
+                object.optString(ProtocolJson.ExchangeRequest.SIGNATURE, ""));
     }
 }

@@ -598,6 +598,10 @@
 
     <string name="network_searching_global">Searching for nodes on the global network…</string>
     <string name="network_local_format">Local network: %1$d nodes</string>
+    <string name="network_peers_format">%1$d peers</string>
+    <string name="network_height_format">Block #%1$d</string>
+    <string name="network_connected">Connected</string>
+    <string name="network_synced">Synced</string>
     <string name="network_switched_format">Connection switched to %1$s</string>
     <string name="network_other">Other network</string>
     <string name="network_none">No network</string>
@@ -635,6 +639,7 @@
     <string name="notification_channel_chat_service_desc">Keeps the chat connection active in the background</string>
 
     <string name="error_generate_validator_key">Failed to generate validator key</string>
+    <string name="error_secure_storage_unavailable">Secure storage is unavailable, so new keys cannot be created safely. Check device security settings and try again.</string>
     <string name="error_invalid_endpoint_id_format">Invalid Endpoint ID: %1$s</string>
     <string name="error_peer_not_found_dns">Peer not found in DNS</string>
     <string name="error_resolve_dns_format">Node resolution error via DNS: %1$s</string>
@@ -1001,4 +1006,5 @@
     <string name="news_empty">No news yet</string>
     <string name="news_spam_protection">0.1 TRG required to publish</string>
     <string name="news_published">News published</string>
+    <string name="network_radar_inactive">Radar inactive</string>
 </resources>

@@ -138,6 +138,48 @@ public class OrderMatcherTest {
     }
 
     @Test
+    public void updateDealStatusRepeatedPaidIsIdempotent() {
+        FakeHost host = new FakeHost();
+        Order sell = order("s1", Order.TYPE_SELL, Order.STATUS_MATCHED, 5.0,
+                "RUB", "sell-addr", "deal-1");
+        sell.setPaidAt(100L);
+        Order buy = order("b1", Order.TYPE_BUY, Order.STATUS_MATCHED, 5.0,
+                "RUB", "buy-addr", "deal-1");
+        buy.setPaidAt(100L);
+        host.orders.add(sell);
+        host.orders.add(buy);
+        host.secret = "1";
+        OrderMatcher matcher = matcher(host);
+
+        matcher.updateDealStatus("deal-1", Order.STATUS_PAID);
+        assertEquals(Order.STATUS_PAID, sell.getStatus());
+        assertEquals(Order.STATUS_PAID, buy.getStatus());
+        assertEquals(100L, sell.getPaidAt());
+        assertEquals(100L, buy.getPaidAt());
+    }
+
+    @Test
+    public void finalizeDealOrdersRepeatedSettledIsIdempotent() {
+        FakeHost host = new FakeHost();
+        Order sell = order("s1", Order.TYPE_SELL, Order.STATUS_MATCHED, 0.0,
+                "RUB", "sell-addr", "deal-1");
+        Order buy = order("b1", Order.TYPE_BUY, Order.STATUS_MATCHED, 0.0,
+                "RUB", "buy-addr", "deal-1");
+        host.orders.add(sell);
+        host.orders.add(buy);
+        host.secret = "1";
+        OrderMatcher matcher = matcher(host);
+
+        matcher.finalizeDealOrders("deal-1", Order.STATUS_SETTLED);
+        assertEquals(Order.STATUS_SETTLED, sell.getStatus());
+        assertEquals(Order.STATUS_SETTLED, buy.getStatus());
+
+        matcher.finalizeDealOrders("deal-1", Order.STATUS_SETTLED);
+        assertEquals(Order.STATUS_SETTLED, sell.getStatus());
+        assertEquals(Order.STATUS_SETTLED, buy.getStatus());
+    }
+
+    @Test
     public void amountValidationRejectsNonPositiveAndTooPreciseValues() {
         assertTrue(OrderMatcher.isValidAmount(1.0));
         assertTrue(OrderMatcher.isValidAmount(0.12345678));
