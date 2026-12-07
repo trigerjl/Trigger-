@@ -1,11 +1,14 @@
 package com.triger.poc;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.view.View;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -14,6 +17,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.snackbar.Snackbar;
 
 import com.triger.poc.shared.AmountFormat;
 
@@ -21,6 +25,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class TransferActivity extends AppCompatActivity {
 
@@ -37,6 +43,9 @@ public class TransferActivity extends AppCompatActivity {
     private TextView tvTotal;
     private TextView tvPrice;
     private MaterialButton btnSend;
+    private ProgressBar transferProgress;
+    private ExecutorService sendExecutor;
+    private boolean sending;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -52,6 +61,8 @@ public class TransferActivity extends AppCompatActivity {
         tvTotal = findViewById(R.id.tv_transfer_total);
         tvPrice = findViewById(R.id.tv_transfer_price);
         btnSend = findViewById(R.id.btn_transfer_send);
+        transferProgress = findViewById(R.id.transfer_progress);
+        sendExecutor = Executors.newSingleThreadExecutor();
 
         String initialAddress = getIntent() == null ? ""
                 : getIntent().getStringExtra(EXTRA_RECIPIENT_ADDRESS);
@@ -185,6 +196,9 @@ public class TransferActivity extends AppCompatActivity {
     }
 
     private void submitTransfer() {
+        if (sending) {
+            return;
+        }
         String address = etAddress == null || etAddress.getText() == null
                 ? "" : etAddress.getText().toString().trim();
         String amountText = etAmount == null || etAmount.getText() == null
@@ -204,18 +218,63 @@ public class TransferActivity extends AppCompatActivity {
             return;
         }
 
-        btnSend.setEnabled(false);
-        TransferManager.Result result =
-                TransferManager.sendTransfer(this, address, amountText, memo);
-        if (result.success) {
-            Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
-            setResult(RESULT_OK);
-            finish();
+        final Context appContext = getApplicationContext();
+        setSending(true);
+        sendExecutor.execute(() -> {
+            TransferManager.Result result =
+                    TransferManager.sendTransfer(appContext, address, amountText, memo);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                setSending(false);
+                if (result.success) {
+                    Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
+                    setResult(RESULT_OK);
+                    finish();
+                    return;
+                }
+                updateBalance();
+                showTransferError(result);
+            });
+        });
+    }
+
+    private void setSending(boolean value) {
+        sending = value;
+        if (btnSend != null) {
+            btnSend.setEnabled(!value);
+        }
+        if (transferProgress != null) {
+            transferProgress.setVisibility(value ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void showTransferError(TransferManager.Result result) {
+        int messageRes = R.string.transfer_error_generic;
+        String code = result == null ? "" : result.code;
+        if (TransferManager.Result.CODE_NO_NETWORK.equals(code)) {
+            messageRes = R.string.transfer_error_no_network;
+        } else if (TransferManager.Result.CODE_RECIPIENT_NOT_FOUND.equals(code)) {
+            messageRes = R.string.transfer_error_recipient_not_found;
+        } else if (TransferManager.Result.CODE_INSUFFICIENT_FUNDS.equals(code)) {
+            messageRes = R.string.transfer_error_insufficient_funds;
+        } else if (TransferManager.Result.CODE_SECURE_STORAGE.equals(code)) {
+            messageRes = R.string.transfer_error_secure_storage;
+        } else if (result != null && !TextUtils.isEmpty(result.message)) {
+            Snackbar.make(btnSend, result.message, Snackbar.LENGTH_LONG).show();
             return;
         }
-        btnSend.setEnabled(true);
-        updateBalance();
-        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
+        Snackbar.make(btnSend, messageRes, Snackbar.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (sendExecutor != null) {
+            sendExecutor.shutdownNow();
+            sendExecutor = null;
+        }
+        super.onDestroy();
     }
 
     @Override

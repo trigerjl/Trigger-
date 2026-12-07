@@ -1007,4 +1007,12 @@
     <string name="news_spam_protection">0.1 TRG required to publish</string>
     <string name="news_published">News published</string>
     <string name="network_radar_inactive">Radar inactive</string>
+    <string name="transfer_sending">Sending…</string>
+    <string name="transfer_error_no_network">No network connection. Check your internet and try again.</string>
+    <string name="transfer_error_recipient_not_found">Recipient not found on the network. Make sure they are online and try again.</string>
+    <string name="transfer_error_insufficient_funds">Insufficient funds, including the network fee.</string>
+    <string name="transfer_error_secure_storage">Secure storage is unavailable. Check device security settings.</string>
+    <string name="transfer_error_generic">Could not send the transfer. Please try again.</string>
+    <string name="exchange_order_creating">Creating order…</string>
+    <string name="exchange_order_create_failed">Could not create the order. Please try again.</string>
 </resources>

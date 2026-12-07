@@ -50,26 +50,38 @@ public final class TransferManager {
     }
 
     public static final class Result {
+        public static final String CODE_NO_NETWORK = "no_network";
+        public static final String CODE_RECIPIENT_NOT_FOUND = "recipient_not_found";
+        public static final String CODE_INSUFFICIENT_FUNDS = "insufficient_funds";
+        public static final String CODE_SECURE_STORAGE = "secure_storage";
+        public static final String CODE_SIGNING = "signing";
+
         public final boolean success;
         public final String message;
         public final String txId;
+        public final String code;
 
-        private Result(boolean success, String message, String txId) {
+        private Result(boolean success, String message, String txId, String code) {
             this.success = success;
             this.message = message;
             this.txId = txId == null ? "" : txId;
+            this.code = code == null ? "" : code;
         }
 
         static Result success(String message) {
-            return new Result(true, message, "");
+            return new Result(true, message, "", "");
         }
 
         static Result success(String message, String txId) {
-            return new Result(true, message, txId);
+            return new Result(true, message, txId, "");
         }
 
         static Result error(String message) {
-            return new Result(false, message, "");
+            return new Result(false, message, "", "");
+        }
+
+        static Result error(String code, String message) {
+            return new Result(false, message, "", code);
         }
     }
 
@@ -103,11 +115,13 @@ public final class TransferManager {
         try {
             from = normalizeAddress(KeyManager.getOrCreateAddress(context));
         } catch (SecureStorageUnavailableException e) {
-            return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+            return Result.error(Result.CODE_SECURE_STORAGE,
+                    context.getString(R.string.transfer_error_secure_storage));
         }
         ECKeyPair keyPair = KeyManager.getOrCreateKeyPair(context);
         if (keyPair == null) {
-            return Result.error(context.getString(R.string.error_signing_key_unavailable));
+            return Result.error(Result.CODE_SIGNING,
+                    context.getString(R.string.error_signing_key_unavailable));
         }
         return sendTransferInternal(context, from, keyPair, toAddress, amountText, memo);
     }
@@ -195,7 +209,12 @@ public final class TransferManager {
         node.start(context.getApplicationContext());
         node.startDiscovery();
         if (!node.canSendTransfer(to)) {
-            return Result.error(context.getString(R.string.error_recipient_not_found));
+            if (node.getConnectedPeers().isEmpty()) {
+                return Result.error(Result.CODE_NO_NETWORK,
+                        context.getString(R.string.transfer_error_no_network));
+            }
+            return Result.error(Result.CODE_RECIPIENT_NOT_FOUND,
+                    context.getString(R.string.transfer_error_recipient_not_found));
         }
 
         if (enforceBalance) {
@@ -206,7 +225,8 @@ public final class TransferManager {
                 try {
                     localAddress = normalizeAddress(KeyManager.getOrCreateAddress(context));
                 } catch (SecureStorageUnavailableException e) {
-                    return Result.error(context.getString(R.string.error_secure_storage_unavailable));
+                    return Result.error(Result.CODE_SECURE_STORAGE,
+                            context.getString(R.string.transfer_error_secure_storage));
                 }
                 chainBalance = from.equals(localAddress)
                         ? KeyManager.getLocalBalance(context)
@@ -217,7 +237,8 @@ public final class TransferManager {
             }
             double pendingOutgoing = pendingOutgoingTotal(context, from);
             if (total.doubleValue() > chainBalance - pendingOutgoing + 1e-9) {
-                return Result.error(context.getString(R.string.error_insufficient_funds_fee));
+                return Result.error(Result.CODE_INSUFFICIENT_FUNDS,
+                        context.getString(R.string.transfer_error_insufficient_funds));
             }
         }
 
@@ -228,18 +249,21 @@ public final class TransferManager {
             payload = buildPayload(id, from, to, amount, fee, timestamp, memoText, keyPair);
         } catch (Throwable t) {
             Log.w(TAG, "failed to sign transfer", t);
-            return Result.error(context.getString(R.string.error_sign_transfer));
+            return Result.error(Result.CODE_SIGNING,
+                    context.getString(R.string.error_sign_transfer));
         }
 
         try {
             JSONObject tx = new JSONObject(payload);
             if (!new Mempool(context).addTransaction(tx)) {
-                return Result.error(context.getString(R.string.error_sign_transfer));
+                return Result.error(Result.CODE_SIGNING,
+                        context.getString(R.string.error_sign_transfer));
             }
             node.broadcastBlock(TRANSFER_PREFIX + payload);
         } catch (Throwable t) {
             Log.w(TAG, "failed to queue transfer", t);
-            return Result.error(context.getString(R.string.error_sign_transfer));
+            return Result.error(Result.CODE_SIGNING,
+                    context.getString(R.string.error_sign_transfer));
         }
 
         notifyBalanceChanged(context);

@@ -986,4 +986,12 @@
     <string name="news_spam_protection">Для публикации нужно 0.1 TRG</string>
     <string name="news_published">Новость опубликована</string>
     <string name="network_radar_inactive">Радар неактивен</string>
+    <string name="transfer_sending">Отправка…</string>
+    <string name="transfer_error_no_network">Нет соединения с сетью. Проверьте интернет и повторите.</string>
+    <string name="transfer_error_recipient_not_found">Получатель не найден в сети. Убедитесь, что он онлайн, и повторите.</string>
+    <string name="transfer_error_insufficient_funds">Недостаточно средств с учётом комиссии.</string>
+    <string name="transfer_error_secure_storage">Безопасное хранилище недоступно. Проверьте настройки безопасности устройства.</string>
+    <string name="transfer_error_generic">Не удалось отправить перевод. Повторите попытку.</string>
+    <string name="exchange_order_creating">Создание ордера…</string>
+    <string name="exchange_order_create_failed">Не удалось создать ордер. Повторите попытку.</string>
 </resources>

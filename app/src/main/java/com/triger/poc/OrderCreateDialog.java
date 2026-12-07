@@ -8,7 +8,9 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.Toast;
 
@@ -18,6 +20,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 final class OrderCreateDialog {
 
@@ -48,62 +52,96 @@ final class OrderCreateDialog {
         bindMethodSpinner(context, methodSpinner, detailsInput);
 
         P2PExchangeManager exchangeManager = new P2PExchangeManager(context);
+        ProgressBar progress = content.findViewById(R.id.order_create_progress);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(R.string.exchange_new_order)
                 .setView(content)
                 .setPositiveButton(R.string.exchange_new_order, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    boolean sell = typeSpinner.getSelectedItemPosition() == 1;
-                    double amount = parseAmount(amountInput.getText().toString());
-                    double price = parseAmount(priceInput.getText().toString());
-                    String details = detailsInput.getText().toString().trim();
-                    if (amount <= 0.0 || price <= 0.0) {
-                        toast(context, context.getString(R.string.exchange_invalid_amount));
-                        return;
-                    }
-                    if (sell && TextUtils.isEmpty(details)) {
-                        toast(context, context.getString(R.string.exchange_order_payment_required));
-                        return;
-                    }
-                    String currency = currencyCodeAt(currencySpinner.getSelectedItemPosition());
-                    String method = methodCodeAt(methodSpinner.getSelectedItemPosition());
-                    final String walletAddress;
+        dialog.setOnShowListener(ignored -> {
+            Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            positive.setOnClickListener(v -> {
+                boolean sell = typeSpinner.getSelectedItemPosition() == 1;
+                double amount = parseAmount(amountInput.getText().toString());
+                double price = parseAmount(priceInput.getText().toString());
+                String details = detailsInput.getText().toString().trim();
+                if (amount <= 0.0 || price <= 0.0) {
+                    toast(context, context.getString(R.string.exchange_invalid_amount));
+                    return;
+                }
+                if (sell && TextUtils.isEmpty(details)) {
+                    toast(context, context.getString(R.string.exchange_order_payment_required));
+                    return;
+                }
+                final String currency = currencyCodeAt(currencySpinner.getSelectedItemPosition());
+                final String method = methodCodeAt(methodSpinner.getSelectedItemPosition());
+                positive.setEnabled(false);
+                negative.setEnabled(false);
+                dialog.setCancelable(false);
+                dialog.setCanceledOnTouchOutside(false);
+                if (progress != null) {
+                    progress.setVisibility(View.VISIBLE);
+                }
+                final Context appContext = context.getApplicationContext();
+                executor.execute(() -> {
+                    P2PExchangeManager.Result result;
                     try {
-                        walletAddress = KeyManager.getOrCreateAddress(context);
+                        String walletAddress = KeyManager.getOrCreateAddress(appContext);
+                        String wallet = TransferManager.normalizeAddress(walletAddress);
+                        String nickname = IrohNode.getInstance().getLocalUsername();
+                        if (TextUtils.isEmpty(nickname) || nickname.startsWith("peer_")) {
+                            nickname = shortAddress(wallet);
+                        }
+                        double totalPrice = BigDecimal.valueOf(price)
+                                .multiply(BigDecimal.valueOf(amount))
+                                .setScale(8, java.math.RoundingMode.HALF_UP)
+                                .doubleValue();
+                        Order order = new Order(
+                                "", wallet, nickname,
+                                sell ? Order.TYPE_SELL : Order.TYPE_BUY,
+                                amount, amount, totalPrice, currency, method, details, "", 0L,
+                                Order.STATUS_OPEN);
+                        result = exchangeManager.placeOrder(order);
                     } catch (SecureStorageUnavailableException e) {
-                        Toast.makeText(context, R.string.error_secure_storage_unavailable,
-                                Toast.LENGTH_SHORT).show();
-                        return;
+                        result = P2PExchangeManager.Result.error(context.getString(
+                                R.string.error_secure_storage_unavailable));
+                    } catch (Throwable t) {
+                        result = P2PExchangeManager.Result.error(context.getString(
+                                R.string.exchange_order_create_failed));
                     }
-                    String wallet = TransferManager.normalizeAddress(walletAddress);
-                    String nickname = IrohNode.getInstance().getLocalUsername();
-                    if (TextUtils.isEmpty(nickname) || nickname.startsWith("peer_")) {
-                        nickname = shortAddress(wallet);
-                    }
-                    double totalPrice = BigDecimal.valueOf(price)
-                            .multiply(BigDecimal.valueOf(amount))
-                            .setScale(8, java.math.RoundingMode.HALF_UP)
-                            .doubleValue();
-                    Order order = new Order(
-                            "", wallet, nickname,
-                            sell ? Order.TYPE_SELL
-                                    : Order.TYPE_BUY,
-                            amount, amount, totalPrice, currency, method, details, "", 0L,
-                            Order.STATUS_OPEN);
-                    P2PExchangeManager.Result result = exchangeManager.placeOrder(order);
-                    if (!result.success) {
-                        toast(context, result.message);
-                        return;
-                    }
-                    toast(context, result.message);
-                    dialog.dismiss();
-                    if (onPlaced != null) {
-                        onPlaced.run();
-                    }
-                }));
+                    final P2PExchangeManager.Result finalResult = result;
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        positive.setEnabled(true);
+                        negative.setEnabled(true);
+                        dialog.setCancelable(true);
+                        dialog.setCanceledOnTouchOutside(true);
+                        if (progress != null) {
+                            progress.setVisibility(View.GONE);
+                        }
+                        if (!dialog.isShowing()) {
+                            return;
+                        }
+                        if (finalResult != null && finalResult.success) {
+                            toast(context, finalResult.message);
+                            dialog.dismiss();
+                            if (onPlaced != null) {
+                                onPlaced.run();
+                            }
+                        } else {
+                            String message = finalResult == null
+                                    || TextUtils.isEmpty(finalResult.message)
+                                    ? context.getString(R.string.exchange_order_create_failed)
+                                    : finalResult.message;
+                            toast(context, message);
+                        }
+                    });
+                });
+            });
+        });
+        dialog.setOnDismissListener(d -> executor.shutdown());
         dialog.show();
     }
 
