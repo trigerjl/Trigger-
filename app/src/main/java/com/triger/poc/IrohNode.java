@@ -1534,7 +1534,31 @@ public class IrohNode {
         }
     }
 
+    /** Широковещание в глобальный радар-топик (для GROUP_ANNOUNCE и др.). */
+    public void broadcastOnGlobalTopic(String payload) {
+        TopicSubscription sub = topicSubscription;
+        if (sub == null || payload == null) {
+            return;
+        }
+        try {
+            IrohIo.broadcastTopicMessage(sub, payload.getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable t) {
+            Log.w(TAG, "broadcastOnGlobalTopic failed: " + t);
+        }
+    }
+
+    public interface OnGroupDiscoveredListener {
+        void onGroupDiscovered(String groupId, String topicId, String name);
+    }
+
+    private volatile OnGroupDiscoveredListener onGroupDiscoveredListener;
+
+    public void setOnGroupDiscoveredListener(OnGroupDiscoveredListener listener) {
+        this.onGroupDiscoveredListener = listener;
+    }
+
     private void announceTopicPresence(TopicSubscription sub, boolean initial) {
+
         TopicSubscription current = topicSubscription;
         if (current != sub || !started.get()) {
             return;
@@ -1635,16 +1659,51 @@ public class IrohNode {
             }
         } else if (ev instanceof TopicEvent.Received) {
             TopicEvent.Received received = (TopicEvent.Received) ev;
+            byte[] bytes = received.getMessage() == null ? null : received.getMessage().getContent();
             Log.d(TAG, "TopicDiscovery: Received "
-                    + (received.getMessage() == null ? 0 : received.getMessage().getContent().length)
+                    + (bytes == null ? 0 : bytes.length)
                     + " bytes from " + (received.getMessage() == null
                     ? "?" : received.getMessage().getDeliveredFrom()));
+            handleGlobalTopicPayload(bytes);
         } else if (ev instanceof TopicEvent.Lagged) {
+
             Log.w(TAG, "TopicDiscovery: event stream lagged");
         }
     }
 
+    private void handleGlobalTopicPayload(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            return;
+        }
+        String payload;
+        try {
+            payload = new String(bytes, StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return;
+        }
+        String p = payload.trim();
+        if (!p.startsWith(GroupManager.ANNOUNCE_PREFIX)) {
+            return; // не GROUP_ANNOUNCE — оставляем существующее поведение
+        }
+        Group ann = GroupManager.parseGroupAnnounce(p);
+        if (ann == null) {
+            Log.w(TAG, "GROUP_ANNOUNCE: invalid payload");
+            return;
+        }
+        Log.i(TAG, "GROUP_ANNOUNCE discovered: " + ann.id + " / " + ann.name);
+        OnGroupDiscoveredListener l = onGroupDiscoveredListener;
+        if (l != null) {
+            try {
+                l.onGroupDiscovered(ann.id, ann.topicId, ann.name);
+            } catch (Throwable t) {
+                Log.w(TAG, "onGroupDiscovered callback failed", t);
+            }
+        }
+
+    }
+
     private void rememberTopicPeerAddressing(String peer) {
+
         connectionManager.rememberPeerAddressing(peer, "Radar");
     }
 
@@ -3037,6 +3096,16 @@ public class IrohNode {
     public String getEndpointId() {
         return endpointId;
     }
+
+    /** Текущая GossipNode (переиспользуется, не создаёт вторую). */
+    GossipNode getGossipNode() {
+        return ensureGossipNode();
+    }
+
+    boolean isNodeStarted() {
+        return started.get();
+    }
+
 
     /** Endpoint ID текущего узла. */
     public String getSelfEndpointId() {

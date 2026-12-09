@@ -27,11 +27,13 @@ public final class ChatDatabase extends SQLiteOpenHelper {
     public static final String TYPE_AUDIO = "audio";
 
     private static final String DB_NAME = "chat_history.db";
-    private static final int DB_VERSION = 8;
+    private static final int DB_VERSION = 9;
 
     private static final String TABLE_MESSAGES = "messages";
     private static final String TABLE_NEWS = "news";
     private static final String TABLE_PEER_PROFILES = "peer_profiles";
+    private static final String TABLE_GROUPS = "groups";
+    private static final String TABLE_GROUP_MESSAGES = "group_messages";
     private static final String NEWS_AUTHOR_ADDRESS = "authorAddress";
     private static final String NEWS_AUTHOR_NICKNAME = "authorNickname";
     private static final String NEWS_SIGNATURE = "signature";
@@ -55,6 +57,12 @@ public final class ChatDatabase extends SQLiteOpenHelper {
     private static final String COL_FRAME = "frame";
     private static final String COL_AVATAR = "avatar";
     private static final String COL_UPDATED_AT = "updatedAt";
+
+    private static final String COL_GROUP_ID = "group_id";
+    private static final String COL_GROUP_NAME = "name";
+    private static final String COL_TOPIC_ID = "topic_id";
+    private static final String COL_CREATED_AT = "created_at";
+    private static final String COL_MSG_DEDUP = "dedup_key";
 
     private static volatile ChatDatabase instance;
 
@@ -94,6 +102,33 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                 + " (" + COL_PEER_ID + ", " + COL_TIMESTAMP + ")");
         createNewsTable(db);
         createPeerProfilesTable(db);
+        createGroupsTable(db);
+        createGroupMessagesTable(db);
+    }
+
+    private static void createGroupsTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_GROUPS + " ("
+                + COL_ID + " TEXT PRIMARY KEY, "
+                + COL_GROUP_NAME + " TEXT NOT NULL, "
+                + COL_TOPIC_ID + " TEXT NOT NULL UNIQUE, "
+                + COL_CREATED_AT + " INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_groups_topic ON " + TABLE_GROUPS
+                + " (" + COL_TOPIC_ID + ")");
+    }
+
+    private static void createGroupMessagesTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_GROUP_MESSAGES + " ("
+                + COL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + COL_GROUP_ID + " TEXT NOT NULL, "
+                + COL_SENDER_ID + " TEXT NOT NULL, "
+                + COL_TEXT + " TEXT NOT NULL, "
+                + COL_TIMESTAMP + " INTEGER NOT NULL, "
+                + COL_STATUS + " INTEGER NOT NULL DEFAULT " + STATUS_DELIVERED + ", "
+                + COL_MSG_DEDUP + " TEXT NOT NULL DEFAULT '')");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_group_messages_group_time ON "
+                + TABLE_GROUP_MESSAGES + " (" + COL_GROUP_ID + ", " + COL_TIMESTAMP + ")");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_group_messages_dedup ON "
+                + TABLE_GROUP_MESSAGES + " (" + COL_GROUP_ID + ", " + COL_MSG_DEDUP + ") WHERE " + COL_MSG_DEDUP + " != '')");
     }
 
     private static void createPeerProfilesTable(SQLiteDatabase db) {
@@ -156,7 +191,12 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         if (oldVersion < 8) {
             createPeerProfilesTable(db);
         }
+        if (oldVersion < 9) {
+            createGroupsTable(db);
+            createGroupMessagesTable(db);
+        }
     }
+
 
     /** Сохраняет профиль пира, пришедший в __triger_profile__. */
     public void savePeerProfile(String peerId, String username, String walletAddress,
@@ -560,6 +600,180 @@ public final class ChatDatabase extends SQLiteOpenHelper {
             }
         }
         return result;
+    }
+
+    // ==================== Groups ====================
+
+    public void createGroup(Group group) {
+        if (group == null || group.id.isEmpty()) {
+            return;
+        }
+        ContentValues values = new ContentValues();
+        values.put(COL_ID, group.id);
+        values.put(COL_GROUP_NAME, group.name == null ? "" : group.name);
+        values.put(COL_TOPIC_ID, group.topicId == null ? "" : group.topicId);
+        values.put(COL_CREATED_AT, group.createdAt);
+        getWritableDatabase().insertWithOnConflict(TABLE_GROUPS, null, values,
+                SQLiteDatabase.CONFLICT_IGNORE);
+    }
+
+    public Group getGroupById(String groupId) {
+        if (groupId == null || groupId.isEmpty()) {
+            return null;
+        }
+        try (Cursor c = getReadableDatabase().query(TABLE_GROUPS, null,
+                COL_ID + " = ?", new String[]{groupId}, null, null, null, "1")) {
+            if (!c.moveToFirst()) {
+                return null;
+            }
+            return rowToGroup(c);
+        }
+    }
+
+    public Group getGroupByTopicId(String topicId) {
+        if (topicId == null || topicId.isEmpty()) {
+            return null;
+        }
+        try (Cursor c = getReadableDatabase().query(TABLE_GROUPS, null,
+                COL_TOPIC_ID + " = ?", new String[]{topicId}, null, null, null, "1")) {
+            if (!c.moveToFirst()) {
+                return null;
+            }
+            return rowToGroup(c);
+        }
+    }
+
+    @NonNull
+    public List<Group> listGroups() {
+        List<Group> result = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().query(TABLE_GROUPS, null,
+                null, null, null, null, COL_CREATED_AT + " DESC")) {
+            while (c.moveToNext()) {
+                result.add(rowToGroup(c));
+            }
+        }
+        return result;
+    }
+
+    /** Вставляет/обновляет группу, обнаруженную через радар (без автоподписки). */
+    public void upsertGroupFromDiscovery(String groupId, String name, String topicId) {
+        Group existing = getGroupById(groupId);
+        Group resolved = GroupManager.groupForDiscovery(existing, groupId, name, topicId,
+                System.currentTimeMillis());
+        if (resolved == null) {
+            return;
+        }
+        if (existing == null) {
+            createGroup(resolved);
+        } else {
+            updateGroupName(resolved.id, resolved.name);
+        }
+    }
+
+    public void updateGroupName(String groupId, String name) {
+        if (groupId == null || groupId.isEmpty()) {
+            return;
+        }
+        ContentValues values = new ContentValues();
+        values.put(COL_GROUP_NAME, name == null ? "" : name);
+        getWritableDatabase().update(TABLE_GROUPS, values,
+                COL_ID + " = ?", new String[]{groupId});
+    }
+
+
+    @NonNull
+    private static Group rowToGroup(Cursor c) {
+        return new Group(
+                c.getString(c.getColumnIndexOrThrow(COL_ID)),
+                c.getString(c.getColumnIndexOrThrow(COL_GROUP_NAME)),
+                c.getString(c.getColumnIndexOrThrow(COL_TOPIC_ID)),
+                c.getLong(c.getColumnIndexOrThrow(COL_CREATED_AT)));
+    }
+
+    /** Сохраняет сообщение группы. Возвращает rowId или -1 при дубликате/ошибке. */
+    public long saveGroupMessage(String groupId, String senderId, String text,
+                                 long timestamp, int status, String dedupKey) {
+        if (groupId == null || groupId.isEmpty() || text == null || text.isEmpty()) {
+            return -1L;
+        }
+        String dedup = dedupKey == null ? "" : dedupKey;
+        if (!dedup.isEmpty() && hasGroupMessageDedup(groupId, dedup)) {
+            return -1L;
+        }
+        ContentValues values = new ContentValues();
+        values.put(COL_GROUP_ID, groupId);
+        values.put(COL_SENDER_ID, senderId == null ? "" : senderId);
+        values.put(COL_TEXT, text);
+        values.put(COL_TIMESTAMP, timestamp > 0L ? timestamp : System.currentTimeMillis());
+        values.put(COL_STATUS, status);
+        values.put(COL_MSG_DEDUP, dedup);
+        try {
+            return getWritableDatabase().insertOrThrow(TABLE_GROUP_MESSAGES, null, values);
+        } catch (Throwable ignored) {
+            // уникальный индекс (group_id, dedup_key) ловит гонки
+            return -1L;
+        }
+    }
+
+    public boolean hasGroupMessageDedup(String groupId, String dedupKey) {
+        if (groupId == null || groupId.isEmpty()
+                || dedupKey == null || dedupKey.isEmpty()) {
+            return false;
+        }
+        try (Cursor c = getReadableDatabase().query(TABLE_GROUP_MESSAGES,
+                new String[]{COL_ID},
+                COL_GROUP_ID + " = ? AND " + COL_MSG_DEDUP + " = ?",
+                new String[]{groupId, dedupKey}, null, null, null, "1")) {
+            return c.moveToFirst();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @NonNull
+    public List<GroupMessage> getGroupMessages(String groupId, int limit) {
+        List<GroupMessage> result = new ArrayList<>();
+        if (groupId == null || groupId.isEmpty()) {
+            return result;
+        }
+        String order = COL_TIMESTAMP + " ASC, " + COL_ID + " ASC";
+        String lim = limit > 0 ? String.valueOf(limit) : null;
+        try (Cursor c = getReadableDatabase().query(TABLE_GROUP_MESSAGES, null,
+                COL_GROUP_ID + " = ?", new String[]{groupId}, null, null, order, lim)) {
+            while (c.moveToNext()) {
+                result.add(new GroupMessage(
+                        c.getLong(c.getColumnIndexOrThrow(COL_ID)),
+                        c.getString(c.getColumnIndexOrThrow(COL_GROUP_ID)),
+                        c.getString(c.getColumnIndexOrThrow(COL_SENDER_ID)),
+                        c.getString(c.getColumnIndexOrThrow(COL_TEXT)),
+                        c.getLong(c.getColumnIndexOrThrow(COL_TIMESTAMP)),
+                        c.getInt(c.getColumnIndexOrThrow(COL_STATUS))));
+            }
+        }
+        return result;
+    }
+
+    public static final class GroupMessage {
+        public final long id;
+        public final String groupId;
+        public final String senderId;
+        public final String text;
+        public final long timestamp;
+        public final int status;
+
+        GroupMessage(long id, String groupId, String senderId, String text,
+                     long timestamp, int status) {
+            this.id = id;
+            this.groupId = groupId;
+            this.senderId = senderId;
+            this.text = text;
+            this.timestamp = timestamp;
+            this.status = status;
+        }
+
+        public boolean isOutgoing() {
+            return SENDER_SELF.equals(senderId);
+        }
     }
 
     public static final class Message {
