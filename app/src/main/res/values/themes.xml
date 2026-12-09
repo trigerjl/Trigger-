@@ -29,6 +29,7 @@
         <item name="walletItemStroke">@color/stroke_light</item>
 
         <item name="bottomNavigationStyle">@style/Triger.BottomNav.Light</item>
+        <item name="android:windowAnimationStyle">@style/Triger.ActivityAnimation</item>
     </style>
 
     <!-- ============ DARK THEME ============ -->
@@ -59,6 +60,7 @@
         <item name="walletItemStroke">@color/stroke_dark</item>
 
         <item name="bottomNavigationStyle">@style/Triger.BottomNav.Dark</item>
+        <item name="android:windowAnimationStyle">@style/Triger.ActivityAnimation</item>
     </style>
 
     <!-- ============ QR SCANNER DIALOG ============ -->
@@ -145,6 +147,13 @@
         <item name="itemTextColor">@color/bottom_nav_item_dark</item>
         <item name="itemBackground">?attr/selectableItemBackgroundBorderless</item>
         <item name="android:background">@color/card_dark</item>
+    </style>
+
+    <style name="Triger.ActivityAnimation" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/slide_in_right</item>
+        <item name="android:activityOpenExitAnimation">@anim/slide_out_left</item>
+        <item name="android:activityCloseEnterAnimation">@anim/slide_in_left</item>
+        <item name="android:activityCloseExitAnimation">@anim/slide_out_right</item>
     </style>
 
 </resources>

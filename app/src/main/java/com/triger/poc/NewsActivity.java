@@ -23,6 +23,7 @@ public class NewsActivity extends AppCompatActivity {
         toolbar.setNavigationOnClickListener(v -> finish());
         if (savedInstanceState == null) {
             getSupportFragmentManager().beginTransaction()
+                    .setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
                     .replace(R.id.news_container, new NewsFragment())
                     .commit();
         }

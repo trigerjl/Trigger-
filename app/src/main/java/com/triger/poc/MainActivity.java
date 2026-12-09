@@ -282,6 +282,7 @@ public class MainActivity extends AppCompatActivity {
         LanguageActivity.applySavedLocale(this);
         if (PinManager.isPinSet(this) && !PinManager.isUnlocked()) {
             startActivity(new Intent(MainActivity.this, PinActivity.class));
+            overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
             finish();
             return;
         }
@@ -289,6 +290,7 @@ public class MainActivity extends AppCompatActivity {
         boolean onboardingCompleted = prefs.getBoolean(OnboardingActivity.KEY_ONBOARDING_COMPLETED, false);
         if (firstLaunch && !onboardingCompleted) {
             startActivity(new Intent(MainActivity.this, OnboardingActivity.class));
+            overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
             finish();
             return;
         }
@@ -752,8 +754,10 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle(R.string.onboarding_seed_title)
                 .setMessage(R.string.onboarding_seed_reminder)
                 .setPositiveButton(R.string.onboarding_seed_open,
-                        (dialog, which) -> startActivity(
-                                new Intent(this, SeedBackupActivity.class)))
+                        (dialog, which) -> {
+                            startActivity(new Intent(this, SeedBackupActivity.class));
+                            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
+                        })
                 .setNegativeButton(R.string.onboarding_seed_later, null)
                 .show();
     }
