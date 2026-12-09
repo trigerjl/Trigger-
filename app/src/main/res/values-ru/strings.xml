@@ -694,6 +694,12 @@
     <string name="chat_delivered">Доставлено</string>
     <string name="chat_send_failed">Не отправлено</string>
     <string name="chat_status_read">Прочитано</string>
+    <string name="chat_attach_file">Прикрепить файл</string>
+    <string name="chat_file_sending">Отправка файла…</string>
+    <string name="chat_file_received">Файл получен</string>
+    <string name="chat_file_open">Открыть</string>
+    <string name="chat_file_too_large">Файл слишком большой (макс. 10 МБ)</string>
+    <string name="chat_file">Файл</string>
     <string name="chat_voice_message">Голосовое сообщение</string>
     <string name="chat_voice_too_short">Слишком короткая запись</string>
     <string name="chat_mic_permission_denied">Для записи нужен доступ к микрофону</string>

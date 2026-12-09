@@ -698,6 +698,12 @@
     <string name="chat_delivered">Delivered</string>
     <string name="chat_send_failed">Not sent</string>
     <string name="chat_status_read">Read</string>
+    <string name="chat_attach_file">Attach file</string>
+    <string name="chat_file_sending">Sending file…</string>
+    <string name="chat_file_received">File received</string>
+    <string name="chat_file_open">Open</string>
+    <string name="chat_file_too_large">File is too large (max 10 MB)</string>
+    <string name="chat_file">File</string>
     <string name="chat_voice_message">Voice message</string>
     <string name="chat_voice_too_short">Recording too short</string>
     <string name="chat_mic_permission_denied">Microphone access required for recording</string>

@@ -91,6 +91,10 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         void onAudioPlayClick(ChatMessage message);
     }
 
+    private interface FileOpenClickListener {
+        void onFileOpenClick(ChatMessage message);
+    }
+
     private interface FailedMessageClickListener {
         void onFailedMessageClick(ChatMessage message);
     }
@@ -99,6 +103,7 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
 
     private static volatile boolean active = false;
     private static volatile String activePeerId = "";
+    private static final int REQUEST_PICK_FILE = 2201;
 
     public static boolean isActive() {
         return active;
@@ -196,7 +201,7 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         chatManager.setListener(this);
         adapter = new MessageAdapter(peerId, ownAvatar, loadHistory(peerId),
                 this::showAddressActions, this::scrollToQuoteTarget, this::showMessageActions,
-                this::onAudioPlayClick, this::showFailedMessageDialog);
+                this::onAudioPlayClick, this::showFailedMessageDialog, this::openFileMessage);
         LinearLayoutManager lm = new LinearLayoutManager(this);
         lm.setStackFromEnd(true);
         recyclerMessages.setLayoutManager(lm);
@@ -225,6 +230,10 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         }).attachToRecyclerView(recyclerMessages);
 
         btnSend.setOnClickListener(v -> sendCurrent());
+        View btnAttach = findViewById(R.id.btn_chat_attach);
+        if (btnAttach != null) {
+            btnAttach.setOnClickListener(v -> pickFileToSend());
+        }
         btnMic = findViewById(R.id.btn_chat_mic);
         btnMic.setOnClickListener(v -> toggleVoiceRecording());
         etInput.addTextChangedListener(new TextWatcher() {
@@ -781,14 +790,19 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
             return history;
         }
         for (ChatDatabase.Message message : chatDatabase.getMessages(chatPeerId)) {
-            if (!message.isAudio() && ChatManager.isTechnicalChatText(message.text)) {
+            if (!message.isAudio() && !message.isFile()
+                    && ChatManager.isTechnicalChatText(message.text)) {
                 continue;
             }
-            history.add(new ChatMessage(message.id, message.peerId,
-                    message.isAudio() ? "" : message.text,
+            String text = message.isAudio() ? "" : message.text;
+            if (message.isFile() && (text == null || text.trim().isEmpty())) {
+                text = message.filePath == null ? "" : new File(message.filePath).getName();
+            }
+            history.add(new ChatMessage(message.id, message.peerId, text,
                     message.isOutgoing(), message.timestamp, message.status,
                     message.replyToId, message.replyPreview,
-                    message.messageType, message.audioPath));
+                    message.messageType, message.audioPath,
+                    message.filePath, message.fileSize, message.fileMime, message.fileMsgId));
         }
         return history;
     }
@@ -901,6 +915,120 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         scrollToBottom();
     }
 
+    // ---------- Файлы ----------
+
+    private void pickFileToSend() {
+        if (TextUtils.isEmpty(peerId)) {
+            Toast.makeText(this, R.string.toast_no_peer_selected, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        try {
+            startActivityForResult(Intent.createChooser(intent, getString(R.string.chat_attach_file)),
+                    REQUEST_PICK_FILE);
+        } catch (Throwable t) {
+            Toast.makeText(this, R.string.chat_export_error, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_PICK_FILE || resultCode != RESULT_OK || data == null) {
+            return;
+        }
+        Uri uri = data.getData();
+        if (uri == null) return;
+        handlePickedFile(uri);
+    }
+
+    private void handlePickedFile(Uri uri) {
+        try {
+            String name = queryDisplayName(uri);
+            long size = querySize(uri);
+            if (size > FileMessage.MAX_FILE_BYTES) {
+                Toast.makeText(this, R.string.chat_file_too_large, Toast.LENGTH_LONG).show();
+                return;
+            }
+            File dir = new File(getFilesDir(), "outgoing_files");
+            if (!dir.exists() && !dir.mkdirs()) {
+                Toast.makeText(this, R.string.chat_export_error, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String safe = FileTransferManager.sanitizeFileName(name);
+            File out = new File(dir, System.currentTimeMillis() + "_" + safe);
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                 java.io.OutputStream os = new java.io.FileOutputStream(out)) {
+                if (in == null) throw new java.io.IOException("no input");
+                byte[] buf = new byte[8192];
+                int n;
+                long total = 0;
+                while ((n = in.read(buf)) >= 0) {
+                    if (n > 0) {
+                        os.write(buf, 0, n);
+                        total += n;
+                        if (total > FileMessage.MAX_FILE_BYTES) {
+                            try { os.close(); } catch (Throwable ignored) {}
+                            out.delete();
+                            Toast.makeText(this, R.string.chat_file_too_large, Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                    }
+                }
+                os.flush();
+            }
+            long messageId = chatManager == null ? -1L : chatManager.sendFile(peerId, out);
+            if (messageId < 0) {
+                Toast.makeText(this, R.string.chat_send_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            reloadMessages();
+            scrollToBottom();
+            Toast.makeText(this, R.string.chat_file_sending, Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Log.w(TAG, "file pick failed", t);
+            Toast.makeText(this, R.string.chat_export_error, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private String queryDisplayName(Uri uri) {
+        String name = "file";
+        android.database.Cursor c = null;
+        try {
+            c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String v = c.getString(idx);
+                    if (v != null && !v.trim().isEmpty()) name = v.trim();
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+        return name;
+    }
+
+    private long querySize(Uri uri) {
+        android.database.Cursor c = null;
+        try {
+            c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.SIZE}, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                if (idx >= 0 && !c.isNull(idx)) return c.getLong(idx);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+        return -1L;
+    }
+
     // ---------- Голосовые сообщения ----------
 
     private void toggleVoiceRecording() {
@@ -967,6 +1095,35 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
             return;
         }
         chatManager.toggleVoicePlayback(message.dbId, message.audioPath);
+    }
+
+    private void openFileMessage(ChatMessage message) {
+        if (message == null || isFinishing()) return;
+        if (message.outgoing && message.sendStatus == ChatMessage.STATUS_FAILED) {
+            showFailedMessageDialog(message);
+            return;
+        }
+        String path = message.filePath;
+        if (TextUtils.isEmpty(path)) {
+            Toast.makeText(this, R.string.chat_export_error, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        File f = new File(path);
+        if (!f.exists()) {
+            Toast.makeText(this, R.string.chat_export_error, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+            String mime = message.fileMime == null || message.fileMime.isEmpty()
+                    ? "*/*" : message.fileMime;
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent, getString(R.string.chat_file_open)));
+        } catch (Throwable t) {
+            Toast.makeText(this, R.string.chat_export_error, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void stopAudioPlayback() {
@@ -1149,11 +1306,23 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         final String replyPreview;
         final String messageType;
         final String audioPath;
+        final String filePath;
+        final long fileSize;
+        final String fileMime;
+        final String fileMsgId;
         int sendStatus;
 
         ChatMessage(long dbId, String peerId, String text, boolean outgoing, long timestamp,
                     int sendStatus, long replyToId, String replyPreview,
                     String messageType, String audioPath) {
+            this(dbId, peerId, text, outgoing, timestamp, sendStatus, replyToId, replyPreview,
+                    messageType, audioPath, "", 0L, "", "");
+        }
+
+        ChatMessage(long dbId, String peerId, String text, boolean outgoing, long timestamp,
+                    int sendStatus, long replyToId, String replyPreview,
+                    String messageType, String audioPath,
+                    String filePath, long fileSize, String fileMime, String fileMsgId) {
             this.dbId = dbId;
             this.peerId = peerId;
             this.text = text;
@@ -1162,13 +1331,26 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
             this.sendStatus = sendStatus;
             this.replyToId = replyToId;
             this.replyPreview = replyPreview == null ? "" : replyPreview;
-            this.messageType = ChatDatabase.TYPE_AUDIO.equals(messageType)
-                    ? ChatDatabase.TYPE_AUDIO : ChatDatabase.TYPE_TEXT;
+            if (ChatDatabase.TYPE_AUDIO.equals(messageType)) {
+                this.messageType = ChatDatabase.TYPE_AUDIO;
+            } else if (ChatDatabase.TYPE_FILE.equals(messageType)) {
+                this.messageType = ChatDatabase.TYPE_FILE;
+            } else {
+                this.messageType = ChatDatabase.TYPE_TEXT;
+            }
             this.audioPath = audioPath == null ? "" : audioPath;
+            this.filePath = filePath == null ? "" : filePath;
+            this.fileSize = Math.max(0L, fileSize);
+            this.fileMime = fileMime == null ? "" : fileMime;
+            this.fileMsgId = fileMsgId == null ? "" : fileMsgId;
         }
 
         boolean isAudio() {
             return ChatDatabase.TYPE_AUDIO.equals(messageType);
+        }
+
+        boolean isFile() {
+            return ChatDatabase.TYPE_FILE.equals(messageType);
         }
     }
 
@@ -1185,6 +1367,7 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
         private final MessageLongClickListener messageLongClickListener;
         private final AudioPlayClickListener audioPlayClickListener;
         private final FailedMessageClickListener failedMessageClickListener;
+        private final FileOpenClickListener fileOpenClickListener;
         private long playingDbId = -1L;
 
         MessageAdapter(String peerId, Bitmap ownAvatar, List<ChatMessage> initialMessages,
@@ -1192,7 +1375,8 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
                        QuoteClickListener quoteClickListener,
                        MessageLongClickListener messageLongClickListener,
                        AudioPlayClickListener audioPlayClickListener,
-                       FailedMessageClickListener failedMessageClickListener) {
+                       FailedMessageClickListener failedMessageClickListener,
+                       FileOpenClickListener fileOpenClickListener) {
             this.peerId = peerId;
             this.ownAvatar = ownAvatar;
             this.addressClickListener = addressClickListener;
@@ -1200,6 +1384,7 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
             this.messageLongClickListener = messageLongClickListener;
             this.audioPlayClickListener = audioPlayClickListener;
             this.failedMessageClickListener = failedMessageClickListener;
+            this.fileOpenClickListener = fileOpenClickListener;
             if (initialMessages != null) {
                 messages.addAll(initialMessages);
             }
@@ -1321,6 +1506,7 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
             if (msg.isAudio()) {
                 holder.text.setVisibility(View.GONE);
                 holder.audioContainer.setVisibility(View.VISIBLE);
+                holder.fileContainer.setVisibility(View.GONE);
                 holder.audioPlay.setImageResource(
                         msg.dbId == playingDbId ? R.drawable.ic_voice_stop
                                 : R.drawable.ic_audio_play);
@@ -1331,12 +1517,54 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
                 });
                 return;
             }
+            if (msg.isFile()) {
+                holder.text.setVisibility(View.GONE);
+                holder.audioContainer.setVisibility(View.GONE);
+                holder.fileContainer.setVisibility(View.VISIBLE);
+                String name = TextUtils.isEmpty(msg.text)
+                        ? holder.itemView.getContext().getString(R.string.chat_file)
+                        : msg.text;
+                holder.fileName.setText(name);
+                holder.fileSize.setText(formatSize(msg.fileSize));
+                boolean sending = msg.outgoing && msg.sendStatus == ChatMessage.STATUS_SENDING;
+                boolean failed = msg.outgoing && msg.sendStatus == ChatMessage.STATUS_FAILED;
+                holder.fileProgress.setVisibility(sending ? View.VISIBLE : View.GONE);
+                if (failed) {
+                    holder.fileOpen.setText(R.string.chat_send_failed);
+                    holder.fileOpen.setVisibility(View.VISIBLE);
+                } else if (sending) {
+                    holder.fileOpen.setText(R.string.chat_file_sending);
+                    holder.fileOpen.setVisibility(View.VISIBLE);
+                } else {
+                    holder.fileOpen.setText(R.string.chat_file_open);
+                    holder.fileOpen.setVisibility(View.VISIBLE);
+                }
+                holder.fileOpen.setOnClickListener(v -> {
+                    if (fileOpenClickListener != null && !sending) {
+                        fileOpenClickListener.onFileOpenClick(msg);
+                    }
+                });
+                holder.fileContainer.setOnClickListener(v -> {
+                    if (fileOpenClickListener != null && !sending) {
+                        fileOpenClickListener.onFileOpenClick(msg);
+                    }
+                });
+                return;
+            }
             holder.text.setVisibility(View.VISIBLE);
             holder.audioContainer.setVisibility(View.GONE);
+            holder.fileContainer.setVisibility(View.GONE);
             holder.audioPlay.setOnClickListener(null);
             holder.text.setText(linkifyAddresses(holder.itemView.getContext(), msg.text,
                     msg.outgoing));
             holder.text.setMovementMethod(LinkMovementMethod.getInstance());
+        }
+
+        private static String formatSize(long bytes) {
+            if (bytes <= 0) return "";
+            if (bytes < 1024) return bytes + " B";
+            if (bytes < 1024 * 1024) return String.format(Locale.US, "%.1f KB", bytes / 1024f);
+            return String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024f));
         }
 
         private void bindReply(VH holder, ChatMessage msg) {
@@ -1465,6 +1693,11 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
             final LinearLayout audioContainer;
             final ImageView audioPlay;
             final TextView audioLabel;
+            final LinearLayout fileContainer;
+            final TextView fileName;
+            final TextView fileSize;
+            final TextView fileOpen;
+            final android.widget.ProgressBar fileProgress;
             final TextView meta;
             final ImageView avatar;
             final ImageView status;
@@ -1479,6 +1712,11 @@ public class ChatActivity extends AppCompatActivity implements ChatManager.OnMes
                 audioContainer = itemView.findViewById(R.id.ll_msg_audio);
                 audioPlay = itemView.findViewById(R.id.btn_msg_audio_play);
                 audioLabel = itemView.findViewById(R.id.tv_msg_audio_label);
+                fileContainer = itemView.findViewById(R.id.ll_msg_file);
+                fileName = itemView.findViewById(R.id.tv_msg_file_name);
+                fileSize = itemView.findViewById(R.id.tv_msg_file_size);
+                fileOpen = itemView.findViewById(R.id.btn_msg_file_open);
+                fileProgress = itemView.findViewById(R.id.pb_msg_file);
                 meta = itemView.findViewById(R.id.tv_msg_meta);
                 avatar = itemView.findViewById(R.id.iv_msg_avatar);
                 status = itemView.findViewById(R.id.iv_msg_status);
