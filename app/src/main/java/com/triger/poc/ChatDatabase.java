@@ -25,9 +25,11 @@ public final class ChatDatabase extends SQLiteOpenHelper {
     public static final String TYPE_TEXT = "text";
     /** Голосовое сообщение: содержимое в audioPath. */
     public static final String TYPE_AUDIO = "audio";
+    /** Файловое сообщение: метаданные/путь в file_* колонках. */
+    public static final String TYPE_FILE = "file";
 
     private static final String DB_NAME = "chat_history.db";
-    private static final int DB_VERSION = 9;
+    private static final int DB_VERSION = 10;
 
     private static final String TABLE_MESSAGES = "messages";
     private static final String TABLE_NEWS = "news";
@@ -63,6 +65,10 @@ public final class ChatDatabase extends SQLiteOpenHelper {
     private static final String COL_TOPIC_ID = "topic_id";
     private static final String COL_CREATED_AT = "created_at";
     private static final String COL_MSG_DEDUP = "dedup_key";
+    private static final String COL_FILE_PATH = "file_path";
+    private static final String COL_FILE_SIZE = "file_size";
+    private static final String COL_FILE_MIME = "file_mime";
+    private static final String COL_FILE_MSG_ID = "file_msg_id";
 
     private static volatile ChatDatabase instance;
 
@@ -95,6 +101,10 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                 + COL_REPLY_PREVIEW + " TEXT NOT NULL DEFAULT '', "
                 + COL_MESSAGE_TYPE + " TEXT NOT NULL DEFAULT '" + TYPE_TEXT + "', "
                 + COL_AUDIO_PATH + " TEXT NOT NULL DEFAULT '', "
+                + COL_FILE_PATH + " TEXT NOT NULL DEFAULT '', "
+                + COL_FILE_SIZE + " INTEGER NOT NULL DEFAULT 0, "
+                + COL_FILE_MIME + " TEXT NOT NULL DEFAULT '', "
+                + COL_FILE_MSG_ID + " TEXT NOT NULL DEFAULT '', "
                 + COL_ORIGINAL_TEXT + " TEXT NOT NULL DEFAULT '', "
                 + COL_SOURCE_LANG + " TEXT NOT NULL DEFAULT '', "
                 + COL_TRANSLATED + " INTEGER NOT NULL DEFAULT 0)");
@@ -124,7 +134,12 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                 + COL_TEXT + " TEXT NOT NULL, "
                 + COL_TIMESTAMP + " INTEGER NOT NULL, "
                 + COL_STATUS + " INTEGER NOT NULL DEFAULT " + STATUS_DELIVERED + ", "
-                + COL_MSG_DEDUP + " TEXT NOT NULL DEFAULT '')");
+                + COL_MSG_DEDUP + " TEXT NOT NULL DEFAULT '', "
+                + COL_MESSAGE_TYPE + " TEXT NOT NULL DEFAULT 'text', "
+                + COL_FILE_PATH + " TEXT NOT NULL DEFAULT '', "
+                + COL_FILE_SIZE + " INTEGER NOT NULL DEFAULT 0, "
+                + COL_FILE_MIME + " TEXT NOT NULL DEFAULT '', "
+                + COL_FILE_MSG_ID + " TEXT NOT NULL DEFAULT '')");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_group_messages_group_time ON "
                 + TABLE_GROUP_MESSAGES + " (" + COL_GROUP_ID + ", " + COL_TIMESTAMP + ")");
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_group_messages_dedup ON "
@@ -194,6 +209,25 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         if (oldVersion < 9) {
             createGroupsTable(db);
             createGroupMessagesTable(db);
+        }
+        if (oldVersion < 10) {
+            addColumnIfMissing(db, TABLE_MESSAGES, COL_FILE_PATH, "TEXT NOT NULL DEFAULT ''");
+            addColumnIfMissing(db, TABLE_MESSAGES, COL_FILE_SIZE, "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(db, TABLE_MESSAGES, COL_FILE_MIME, "TEXT NOT NULL DEFAULT ''");
+            addColumnIfMissing(db, TABLE_MESSAGES, COL_FILE_MSG_ID, "TEXT NOT NULL DEFAULT ''");
+            addColumnIfMissing(db, TABLE_GROUP_MESSAGES, COL_MESSAGE_TYPE, "TEXT NOT NULL DEFAULT 'text'");
+            addColumnIfMissing(db, TABLE_GROUP_MESSAGES, COL_FILE_PATH, "TEXT NOT NULL DEFAULT ''");
+            addColumnIfMissing(db, TABLE_GROUP_MESSAGES, COL_FILE_SIZE, "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(db, TABLE_GROUP_MESSAGES, COL_FILE_MIME, "TEXT NOT NULL DEFAULT ''");
+            addColumnIfMissing(db, TABLE_GROUP_MESSAGES, COL_FILE_MSG_ID, "TEXT NOT NULL DEFAULT ''");
+        }
+    }
+
+    private static void addColumnIfMissing(SQLiteDatabase db, String table, String column, String defSql) {
+        try {
+            db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + defSql);
+        } catch (Throwable ignored) {
+            // колонка уже есть
         }
     }
 
@@ -287,6 +321,55 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                 replyToId, replyPreview, TYPE_AUDIO, audioPath);
     }
 
+    /** Сохраняет исходящее файловое сообщение (файл уже скопирован в app storage). */
+    public long saveFileMessage(String peerId, String senderId, String displayName,
+                                int status, long replyToId, String replyPreview,
+                                String filePath, long fileSize, String fileMime,
+                                String fileMsgId) {
+        return insertAt(peerId, senderId, displayName == null ? "" : displayName, true,
+                status, replyToId, replyPreview, TYPE_FILE, "", System.currentTimeMillis(),
+                filePath, fileSize, fileMime, fileMsgId);
+    }
+
+    /** Сохраняет входящее файловое сообщение (метаданные; байты могут прийти позже). */
+    public long saveIncomingFileMessage(String peerId, String senderId, String displayName,
+                                        long replyToId, String replyPreview,
+                                        String filePath, long fileSize, String fileMime,
+                                        String fileMsgId) {
+        return insertAt(peerId, senderId, displayName == null ? "" : displayName, false,
+                STATUS_DELIVERED, replyToId, replyPreview, TYPE_FILE, "",
+                System.currentTimeMillis(), filePath, fileSize, fileMime, fileMsgId);
+    }
+
+    public Message getFileMessageByMsgId(String fileMsgId) {
+        if (fileMsgId == null || fileMsgId.isEmpty()) {
+            return null;
+        }
+        try (Cursor c = getReadableDatabase().query(TABLE_MESSAGES, null,
+                COL_FILE_MSG_ID + " = ?", new String[]{fileMsgId},
+                null, null, null, "1")) {
+            if (!c.moveToFirst()) {
+                return null;
+            }
+            return rowToMessage(c);
+        }
+    }
+
+    public void updateFileLocalPath(long messageId, String localPath) {
+        ContentValues values = new ContentValues();
+        values.put(COL_FILE_PATH, localPath == null ? "" : localPath);
+        getWritableDatabase().update(TABLE_MESSAGES, values,
+                COL_ID + " = ?", new String[]{String.valueOf(messageId)});
+    }
+
+    public void updateFileLocalPathByMsgId(String fileMsgId, String localPath) {
+        if (fileMsgId == null || fileMsgId.isEmpty()) return;
+        ContentValues values = new ContentValues();
+        values.put(COL_FILE_PATH, localPath == null ? "" : localPath);
+        getWritableDatabase().update(TABLE_MESSAGES, values,
+                COL_FILE_MSG_ID + " = ?", new String[]{fileMsgId});
+    }
+
     private long insert(String peerId, String senderId, String text, boolean read,
                         int status, long replyToId, String replyPreview,
                         String messageType, String audioPath) {
@@ -297,6 +380,14 @@ public final class ChatDatabase extends SQLiteOpenHelper {
     private long insertAt(String peerId, String senderId, String text, boolean read,
                           int status, long replyToId, String replyPreview,
                           String messageType, String audioPath, long timestamp) {
+        return insertAt(peerId, senderId, text, read, status, replyToId, replyPreview,
+                messageType, audioPath, timestamp, "", 0L, "", "");
+    }
+
+    private long insertAt(String peerId, String senderId, String text, boolean read,
+                          int status, long replyToId, String replyPreview,
+                          String messageType, String audioPath, long timestamp,
+                          String filePath, long fileSize, String fileMime, String fileMsgId) {
         if (TYPE_TEXT.equals(messageType) && ChatManager.isTechnicalChatText(text)) {
             return -1L;
         }
@@ -309,9 +400,12 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         values.put(COL_STATUS, status);
         values.put(COL_REPLY_TO_ID, Math.max(replyToId, 0));
         values.put(COL_REPLY_PREVIEW, replyPreview == null ? "" : replyPreview);
-        values.put(COL_MESSAGE_TYPE,
-                TYPE_AUDIO.equals(messageType) ? TYPE_AUDIO : TYPE_TEXT);
+        values.put(COL_MESSAGE_TYPE, normalizeMessageType(messageType));
         values.put(COL_AUDIO_PATH, audioPath == null ? "" : audioPath);
+        values.put(COL_FILE_PATH, filePath == null ? "" : filePath);
+        values.put(COL_FILE_SIZE, Math.max(0L, fileSize));
+        values.put(COL_FILE_MIME, fileMime == null ? "" : fileMime);
+        values.put(COL_FILE_MSG_ID, fileMsgId == null ? "" : fileMsgId);
         return getWritableDatabase().insert(TABLE_MESSAGES, null, values);
     }
 
@@ -342,30 +436,8 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         String order = COL_TIMESTAMP + " ASC, " + COL_ID + " ASC";
         try (Cursor cursor = getReadableDatabase().query(TABLE_MESSAGES, null,
                 where, args, null, null, order)) {
-            int idIndex = cursor.getColumnIndexOrThrow(COL_ID);
-            int peerIndex = cursor.getColumnIndexOrThrow(COL_PEER_ID);
-            int senderIndex = cursor.getColumnIndexOrThrow(COL_SENDER_ID);
-            int textIndex = cursor.getColumnIndexOrThrow(COL_TEXT);
-            int timeIndex = cursor.getColumnIndexOrThrow(COL_TIMESTAMP);
-            int readIndex = cursor.getColumnIndexOrThrow(COL_IS_READ);
-            int statusIndex = cursor.getColumnIndexOrThrow(COL_STATUS);
-            int replyToIndex = cursor.getColumnIndexOrThrow(COL_REPLY_TO_ID);
-            int replyPreviewIndex = cursor.getColumnIndexOrThrow(COL_REPLY_PREVIEW);
-            int typeIndex = cursor.getColumnIndexOrThrow(COL_MESSAGE_TYPE);
-            int audioIndex = cursor.getColumnIndexOrThrow(COL_AUDIO_PATH);
             while (cursor.moveToNext()) {
-                result.add(new Message(
-                        cursor.getLong(idIndex),
-                        cursor.getString(peerIndex),
-                        cursor.getString(senderIndex),
-                        cursor.getString(textIndex),
-                        cursor.getLong(timeIndex),
-                        cursor.getInt(readIndex) != 0,
-                        cursor.getInt(statusIndex),
-                        cursor.getLong(replyToIndex),
-                        cursor.getString(replyPreviewIndex),
-                        cursor.getString(typeIndex),
-                        cursor.getString(audioIndex)));
+                result.add(rowToMessage(cursor));
             }
         }
         return result;
@@ -409,6 +481,25 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         return result;
     }
 
+    private static String normalizeMessageType(String messageType) {
+        if (TYPE_AUDIO.equals(messageType)) return TYPE_AUDIO;
+        if (TYPE_FILE.equals(messageType)) return TYPE_FILE;
+        return TYPE_TEXT;
+    }
+
+    private static String safeColumnString(Cursor cursor, String column, String fallback) {
+        int idx = cursor.getColumnIndex(column);
+        if (idx < 0 || cursor.isNull(idx)) return fallback;
+        String v = cursor.getString(idx);
+        return v == null ? fallback : v;
+    }
+
+    private static long safeColumnLong(Cursor cursor, String column, long fallback) {
+        int idx = cursor.getColumnIndex(column);
+        if (idx < 0 || cursor.isNull(idx)) return fallback;
+        return cursor.getLong(idx);
+    }
+
     @NonNull
     private static Message rowToMessage(Cursor cursor) {
         return new Message(
@@ -422,7 +513,11 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                 cursor.getLong(cursor.getColumnIndexOrThrow(COL_REPLY_TO_ID)),
                 cursor.getString(cursor.getColumnIndexOrThrow(COL_REPLY_PREVIEW)),
                 cursor.getString(cursor.getColumnIndexOrThrow(COL_MESSAGE_TYPE)),
-                cursor.getString(cursor.getColumnIndexOrThrow(COL_AUDIO_PATH)));
+                cursor.getString(cursor.getColumnIndexOrThrow(COL_AUDIO_PATH)),
+                safeColumnString(cursor, COL_FILE_PATH, ""),
+                safeColumnLong(cursor, COL_FILE_SIZE, 0L),
+                safeColumnString(cursor, COL_FILE_MIME, ""),
+                safeColumnString(cursor, COL_FILE_MSG_ID, ""));
     }
 
     public void replaceAllMessages(List<Message> messages) {
@@ -447,8 +542,12 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                     values.put(COL_REPLY_TO_ID, Math.max(message.replyToId, 0));
                     values.put(COL_REPLY_PREVIEW,
                             message.replyPreview == null ? "" : message.replyPreview);
-                    values.put(COL_MESSAGE_TYPE, message.isAudio() ? TYPE_AUDIO : TYPE_TEXT);
+                    values.put(COL_MESSAGE_TYPE, normalizeMessageType(message.messageType));
                     values.put(COL_AUDIO_PATH, message.audioPath == null ? "" : message.audioPath);
+                    values.put(COL_FILE_PATH, message.filePath == null ? "" : message.filePath);
+                    values.put(COL_FILE_SIZE, Math.max(0L, message.fileSize));
+                    values.put(COL_FILE_MIME, message.fileMime == null ? "" : message.fileMime);
+                    values.put(COL_FILE_MSG_ID, message.fileMsgId == null ? "" : message.fileMsgId);
                     db.insertWithOnConflict(TABLE_MESSAGES, null, values,
                             SQLiteDatabase.CONFLICT_REPLACE);
                 }
@@ -788,10 +887,22 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         public final String replyPreview;
         public final String messageType;
         public final String audioPath;
+        public final String filePath;
+        public final long fileSize;
+        public final String fileMime;
+        public final String fileMsgId;
 
         Message(long id, String peerId, String senderId, String text, long timestamp,
                 boolean isRead, int status, long replyToId, String replyPreview,
                 String messageType, String audioPath) {
+            this(id, peerId, senderId, text, timestamp, isRead, status, replyToId, replyPreview,
+                    messageType, audioPath, "", 0L, "", "");
+        }
+
+        Message(long id, String peerId, String senderId, String text, long timestamp,
+                boolean isRead, int status, long replyToId, String replyPreview,
+                String messageType, String audioPath,
+                String filePath, long fileSize, String fileMime, String fileMsgId) {
             this.id = id;
             this.peerId = peerId;
             this.senderId = senderId;
@@ -801,8 +912,12 @@ public final class ChatDatabase extends SQLiteOpenHelper {
             this.status = status;
             this.replyToId = replyToId;
             this.replyPreview = replyPreview == null ? "" : replyPreview;
-            this.messageType = TYPE_AUDIO.equals(messageType) ? TYPE_AUDIO : TYPE_TEXT;
+            this.messageType = normalizeMessageType(messageType);
             this.audioPath = audioPath == null ? "" : audioPath;
+            this.filePath = filePath == null ? "" : filePath;
+            this.fileSize = Math.max(0L, fileSize);
+            this.fileMime = fileMime == null ? "" : fileMime;
+            this.fileMsgId = fileMsgId == null ? "" : fileMsgId;
         }
 
         public boolean isOutgoing() {
@@ -811,6 +926,10 @@ public final class ChatDatabase extends SQLiteOpenHelper {
 
         public boolean isAudio() {
             return TYPE_AUDIO.equals(messageType);
+        }
+
+        public boolean isFile() {
+            return TYPE_FILE.equals(messageType);
         }
     }
 }

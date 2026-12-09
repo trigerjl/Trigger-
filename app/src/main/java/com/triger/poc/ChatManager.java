@@ -121,6 +121,29 @@ public class ChatManager {
                 dispatchTyping(fromEndpointId, false);
             }
         });
+        irohNode.setFileTransferListener(new IrohNode.FileTransferListener() {
+            @Override
+            public void onProgress(String msgId, long bytesDone, long totalBytes) {
+                // progress can be surfaced via DB status updates by sender; receiver updates on completion
+            }
+
+            @Override
+            public void onFileReceived(String fromEndpointId, String filePath,
+                                       FileTransferManager.FileHeader meta) {
+                onIncomingFile(fromEndpointId, filePath, meta);
+            }
+
+            @Override
+            public void onError(String msgId, String error) {
+                Log.w(TAG, "file transfer error: " + msgId + " " + error);
+                if (database != null && msgId != null && !msgId.isEmpty()) {
+                    ChatDatabase.Message m = database.getFileMessageByMsgId(msgId);
+                    if (m != null) {
+                        updateMessageStatus(m.id, ChatDatabase.STATUS_FAILED);
+                    }
+                }
+            }
+        });
     }
 
     public void detach() {
@@ -129,6 +152,7 @@ public class ChatManager {
         irohNode.setOnChatMessageListener(null);
         irohNode.setOnReadReceiptListener(null);
         irohNode.setOnTypingListener(null);
+        irohNode.setFileTransferListener(null);
         listener = null;
         mainHandler.removeCallbacksAndMessages(null);
         sendErrors.clear();
@@ -176,6 +200,47 @@ public class ChatManager {
         String base64 = Base64.encodeToString(audio, Base64.NO_WRAP);
         irohNode.sendAudioMessage(peer, base64, replyToId, replyPreview,
                 statusCallback(messageId));
+        return messageId;
+    }
+
+    public long sendFile(String peerId, File file) {
+        String peer = peerId == null ? "" : peerId.trim();
+        if (database == null || peer.isEmpty() || file == null || !file.exists()) {
+            return -1L;
+        }
+        FileTransferManager.FileTransferState state = FileTransferManager.prepareOutgoing(file, peer);
+        if (state.status == FileTransferManager.Status.FAILED) {
+            long failedId = database.saveFileMessage(peer, ChatDatabase.SENDER_SELF,
+                    state.name, ChatDatabase.STATUS_FAILED, 0, "",
+                    file.getAbsolutePath(), file.length(), guessMime(file), state.msgId);
+            updateMessageStatus(failedId, ChatDatabase.STATUS_FAILED);
+            return failedId;
+        }
+        long messageId = database.saveFileMessage(peer, ChatDatabase.SENDER_SELF,
+                state.name, ChatDatabase.STATUS_SENDING, 0, "",
+                file.getAbsolutePath(), state.size, guessMime(file), state.msgId);
+        irohNode.sendFileToPeer(peer, file, state.msgId, new IrohNode.FileTransferListener() {
+            @Override
+            public void onProgress(String msgId, long bytesDone, long totalBytes) {
+                if (totalBytes > 0 && bytesDone >= totalBytes) {
+                    updateMessageStatus(messageId, ChatDatabase.STATUS_DELIVERED);
+                } else {
+                    updateMessageStatus(messageId, ChatDatabase.STATUS_SENDING);
+                }
+            }
+
+            @Override
+            public void onFileReceived(String fromEndpointId, String filePath,
+                                       FileTransferManager.FileHeader meta) {
+                // not used on sender side
+            }
+
+            @Override
+            public void onError(String msgId, String error) {
+                sendErrors.put(messageId, error == null ? "" : error);
+                updateMessageStatus(messageId, ChatDatabase.STATUS_FAILED);
+            }
+        });
         return messageId;
     }
 
@@ -557,6 +622,38 @@ public class ChatManager {
                 current.onAudioPlaybackChanged(messageId, playing);
             }
         });
+    }
+
+    private void onIncomingFile(String fromPeerId, String filePath,
+                                FileTransferManager.FileHeader meta) {
+        if (database == null || meta == null) return;
+        String from = fromPeerId == null ? "" : fromPeerId.trim();
+        String name = meta.name == null ? "" : meta.name;
+        long messageId = database.saveIncomingFileMessage(from, from, name, 0, "",
+                filePath == null ? "" : filePath, meta.size, meta.mime, meta.msgId);
+        final long idFinal = messageId;
+        mainHandler.post(() -> {
+            OnMessageListener current = listener;
+            if (current != null) {
+                // reuse existing callback to refresh UI; no dedicated file callback in interface
+                current.onIncomingMessage(from, "[file] " + name, "");
+            }
+        });
+        Log.i(TAG, "Incoming file saved: id=" + idFinal + " name=" + name + " from=" + from);
+    }
+
+    private static String guessMime(File file) {
+        if (file == null) return "application/octet-stream";
+        String name = file.getName().toLowerCase(java.util.Locale.US);
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".gif")) return "image/gif";
+        if (name.endsWith(".webp")) return "image/webp";
+        if (name.endsWith(".pdf")) return "application/pdf";
+        if (name.endsWith(".txt")) return "text/plain";
+        if (name.endsWith(".mp4")) return "video/mp4";
+        if (name.endsWith(".mp3")) return "audio/mpeg";
+        return "application/octet-stream";
     }
 
     private String currentPeer() {

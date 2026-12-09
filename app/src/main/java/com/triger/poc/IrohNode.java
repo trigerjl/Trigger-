@@ -19,6 +19,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -135,6 +136,12 @@ public class IrohNode {
     /** Собеседник открыл чат и прочитал наши сообщения (до момента upToTimestamp). */
     public interface OnReadReceiptListener {
         void onPeerRead(String fromEndpointId, long upToTimestamp);
+    }
+
+    public interface FileTransferListener {
+        void onProgress(String msgId, long bytesDone, long totalBytes);
+        void onFileReceived(String fromEndpointId, String filePath, FileTransferManager.FileHeader meta);
+        void onError(String msgId, String error);
     }
 
     public interface OnBlockListener extends BlockManager.OnBlockReceivedListener {
@@ -494,6 +501,12 @@ public class IrohNode {
 
     public void setOnReadReceiptListener(OnReadReceiptListener l) {
         this.readReceiptListener = l;
+    }
+
+    private volatile FileTransferListener fileTransferListener;
+
+    public void setFileTransferListener(FileTransferListener l) {
+        this.fileTransferListener = l;
     }
 
     public void addOnBlockListener(OnBlockListener l) {
@@ -1138,8 +1151,12 @@ public class IrohNode {
                 try {
                     RecvStream recv = bi.recv();
                     String text = IrohIo.receiveText(recv);
-                    new IrohMessageRouter(this, pexManager, blockManager,
-                            chainSyncManager, appContext, remote, text).routeMessage();
+                    if (FileTransferManager.isFileHeader(text)) {
+                        handleIncomingFileStream(remote, recv, text);
+                    } else {
+                        new IrohMessageRouter(this, pexManager, blockManager,
+                                chainSyncManager, appContext, remote, text).routeMessage();
+                    }
                 } finally {
                     bi.close();
                 }
@@ -1157,6 +1174,62 @@ public class IrohNode {
                 }
                 return;
             }
+        }
+    }
+
+    private void handleIncomingFileStream(String from, RecvStream recv, String headerJson) {
+        FileTransferManager.FileHeader header = FileTransferManager.parseFileHeader(headerJson);
+        FileTransferListener l = fileTransferListener;
+        if (header == null) {
+            Log.w(TAG, "Iroh: invalid file header from " + from);
+            if (l != null) l.onError("", "invalid file header");
+            return;
+        }
+        if (header.size > FileMessage.MAX_FILE_BYTES) {
+            if (l != null) l.onError(header.msgId, "file too large");
+            return;
+        }
+        File dir = (appContext == null) ? null : new File(appContext.getFilesDir(), "received_files");
+        if (dir == null) {
+            if (l != null) l.onError(header.msgId, "no context");
+            return;
+        }
+        if (!dir.exists() && !dir.mkdirs()) {
+            if (l != null) l.onError(header.msgId, "cannot create dir");
+            return;
+        }
+        String safeName = FileTransferManager.sanitizeFileName(header.name);
+        File target = new File(dir, header.msgId + "_" + safeName);
+        long received = 0L;
+        try {
+            for (int i = 0; i < header.chunks; i++) {
+                int expected = (int) Math.min((long) header.chunkSize, header.size - received);
+                byte[] chunk = IrohIo.receiveFileChunk(recv, expected);
+                if (chunk.length != expected) {
+                    throw new IOException("chunk length mismatch");
+                }
+                if (!FileTransferManager.writeChunkBytes(target, received, chunk, chunk.length)) {
+                    throw new IOException("write failed");
+                }
+                received += chunk.length;
+                if (l != null) l.onProgress(header.msgId, received, header.size);
+            }
+            if (received != header.size) {
+                throw new IOException("size mismatch");
+            }
+            String actualSha = FileTransferManager.computeSha256(target);
+            if (header.sha256 != null && !header.sha256.isEmpty()
+                    && !header.sha256.equalsIgnoreCase(actualSha)) {
+                try { target.delete(); } catch (Throwable ignored) {}
+                throw new IOException("sha256 mismatch");
+            }
+            if (l != null) l.onFileReceived(from, target.getAbsolutePath(), header);
+            Log.i(TAG, "File received from " + from + ": " + target + " (" + received + " bytes)");
+        } catch (Throwable t) {
+            try { if (target.exists()) target.delete(); } catch (Throwable ignored) {}
+            String err = t.getMessage() == null ? t.toString() : t.getMessage();
+            Log.e(TAG, "File receive failed: " + err, t);
+            if (l != null) l.onError(header.msgId, err);
         }
     }
 
@@ -3804,6 +3877,73 @@ public class IrohNode {
     /** Закрывает и удаляет соединение с пиром. */
     public void disconnectPeer(String peerEndpointId) {
         connectionManager.disconnectPeer(peerEndpointId);
+    }
+
+    public void sendFileToPeer(String peerId, File file, FileTransferListener listener) {
+        sendFileToPeer(peerId, file, null, listener);
+    }
+
+    public void sendFileToPeer(String peerId, File file, String forcedMsgId, FileTransferListener listener) {
+        final String peer = peerId == null ? "" : peerId.trim();
+        if (peer.isEmpty() || file == null) {
+            if (listener != null) listener.onError("", "empty peer or file");
+            return;
+        }
+        ioExec.submit(() -> {
+            FileTransferManager.FileTransferState prepared = FileTransferManager.prepareOutgoing(file, peer);
+            if (prepared.status == FileTransferManager.Status.FAILED) {
+                if (listener != null) listener.onError(prepared.msgId, "prepare failed");
+                return;
+            }
+            FileTransferManager.FileTransferState state = (forcedMsgId != null && !forcedMsgId.trim().isEmpty())
+                    ? new FileTransferManager.FileTransferState(forcedMsgId.trim(), prepared.name, prepared.size, 0L,
+                            FileTransferManager.Status.PENDING, prepared.sha256, prepared.peerOrGroup, prepared.localPath)
+                    : prepared;
+            BiStream bi = null;
+            try {
+                Connection conn = connectionManager.getOrConnect(peer);
+                bi = IrohIo.openBi(conn);
+                String headerJson = FileTransferManager.buildFileHeader(state, guessMime(file), FileMessage.CHUNK_SIZE);
+                IrohIo.sendFileHeader(bi.send(), headerJson);
+                long total = state.size;
+                int chunks = state.totalChunks(FileMessage.CHUNK_SIZE);
+                long sent = 0L;
+                for (int i = 0; i < chunks; i++) {
+                    byte[] chunk = FileTransferManager.readChunk(file, i, FileMessage.CHUNK_SIZE);
+                    if (chunk.length == 0 && sent < total) {
+                        throw new IOException("empty chunk");
+                    }
+                    IrohIo.sendFileChunk(bi.send(), chunk);
+                    sent += chunk.length;
+                    if (listener != null) listener.onProgress(state.msgId, sent, total);
+                }
+                IrohIo.finishSend(bi.send());
+                if (listener != null) listener.onProgress(state.msgId, total, total);
+                Log.i(TAG, "File sent to " + peer + ": " + file.getName() + " (" + total + " bytes)");
+            } catch (Throwable t) {
+                String err = t.getMessage() == null ? t.toString() : t.getMessage();
+                Log.e(TAG, "File send failed: " + err, t);
+                if (listener != null) listener.onError(state.msgId, err);
+            } finally {
+                if (bi != null) {
+                    try { bi.close(); } catch (Throwable ignored) {}
+                }
+            }
+        });
+    }
+
+    private static String guessMime(File file) {
+        if (file == null) return "application/octet-stream";
+        String name = file.getName().toLowerCase(java.util.Locale.US);
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".gif")) return "image/gif";
+        if (name.endsWith(".webp")) return "image/webp";
+        if (name.endsWith(".pdf")) return "application/pdf";
+        if (name.endsWith(".txt")) return "text/plain";
+        if (name.endsWith(".mp4")) return "video/mp4";
+        if (name.endsWith(".mp3")) return "audio/mpeg";
+        return "application/octet-stream";
     }
 
     public void sendMessage(String endpointId, String text) {
