@@ -13,13 +13,14 @@
     <string name="language_hi">हिन्दी</string>
 
     <string name="onboarding_title_1">Network node</string>
-    <string name="onboarding_text_1">Your phone is a node of the blockchain network.</string>
+    <string name="onboarding_desc">Decentralized P2P messenger. No servers. Only you and the network.</string>
+    <string name="onboarding_text_1">Find friends by ID or via radar.</string>
     <string name="onboarding_subtitle_1">Your phone is part of the network</string>
     <string name="onboarding_title_2">Mining TRG</string>
-    <string name="onboarding_text_2">Mine TRG just by keeping your phone on. The more stable the network, the bigger the reward.</string>
+    <string name="onboarding_text_2">Chat directly, without intermediaries.</string>
     <string name="onboarding_subtitle_2">Mine while keeping your phone on</string>
     <string name="onboarding_title_3">Direct communication</string>
-    <string name="onboarding_text_3">Chat with other users directly. No servers or intermediaries.</string>
+    <string name="onboarding_text_3">Manage your wallet and mine TRG.</string>
     <string name="onboarding_subtitle_3">No servers or intermediaries</string>
     <string name="onboarding_step">Step %1$d of %2$d</string>
     <string name="onboarding_next">Next</string>

@@ -285,7 +285,9 @@ public class MainActivity extends AppCompatActivity {
             finish();
             return;
         }
-        if (!prefs.getBoolean(OnboardingActivity.KEY_ONBOARDING_COMPLETED, false)) {
+        boolean firstLaunch = prefs.getBoolean(OnboardingActivity.KEY_IS_FIRST_LAUNCH, true);
+        boolean onboardingCompleted = prefs.getBoolean(OnboardingActivity.KEY_ONBOARDING_COMPLETED, false);
+        if (firstLaunch && !onboardingCompleted) {
             startActivity(new Intent(MainActivity.this, OnboardingActivity.class));
             finish();
             return;

@@ -26,6 +26,7 @@ import com.google.android.material.button.MaterialButton;
 public class OnboardingActivity extends AppCompatActivity {
 
     public static final String KEY_ONBOARDING_COMPLETED = "onboarding_completed";
+    public static final String KEY_IS_FIRST_LAUNCH = "is_first_launch";
     public static final String KEY_SEED_BACKUP_CONFIRMED = "seed_backup_confirmed";
 
     private static final int STEP_COUNT = 3;
@@ -102,14 +103,10 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     private int buttonTextFor(int index) {
-        switch (index) {
-            case 0:
-                return R.string.onboarding_create_wallet;
-            case 1:
-                return R.string.onboarding_go_mining;
-            default:
-                return R.string.onboarding_done;
+        if (index >= STEP_COUNT - 1) {
+            return R.string.onboarding_start;
         }
+        return R.string.onboarding_next;
     }
 
     private void showSeedBackupDialog() {
@@ -213,12 +210,8 @@ public class OnboardingActivity extends AppCompatActivity {
         if (completed) {
             return;
         }
-        if (step == 0) {
-            showSeedBackupDialog();
-            return;
-        }
         if (step >= STEP_COUNT - 1) {
-            proceedToPinSetup();
+            completeOnboarding();
             return;
         }
         showStep(step + 1);
@@ -258,7 +251,10 @@ public class OnboardingActivity extends AppCompatActivity {
             return;
         }
         completed = true;
-        prefs().edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).apply();
+        prefs().edit()
+                .putBoolean(KEY_ONBOARDING_COMPLETED, true)
+                .putBoolean(KEY_IS_FIRST_LAUNCH, false)
+                .apply();
 
         Intent intent = new Intent(this, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

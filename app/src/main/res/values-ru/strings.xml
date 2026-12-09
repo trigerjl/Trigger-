@@ -13,13 +13,14 @@
     <string name="language_hi">हिन्दी</string>
 
     <string name="onboarding_title_1">Узел сети</string>
-    <string name="onboarding_text_1">Твой телефон — это узел блокчейн-сети.</string>
+    <string name="onboarding_desc">Децентрализованный P2P-мессенджер. Без серверов. Только вы и сеть.</string>
+    <string name="onboarding_text_1">Найдите друзей по ID или через радар.</string>
     <string name="onboarding_subtitle_1">Твой телефон — часть сети</string>
     <string name="onboarding_title_2">Майнинг TRG</string>
-    <string name="onboarding_text_2">Майни TRG, просто держа телефон включенным. Чем стабильнее работает сеть, тем больше награда.</string>
+    <string name="onboarding_text_2">Общайтесь напрямую, без посредников.</string>
     <string name="onboarding_subtitle_2">Майни, держа телефон включенным</string>
     <string name="onboarding_title_3">Прямое общение</string>
-    <string name="onboarding_text_3">Общайся с другими пользователями напрямую. Без серверов и посредников.</string>
+    <string name="onboarding_text_3">Управляйте кошельком и майните TRG.</string>
     <string name="onboarding_subtitle_3">Без серверов и посредников</string>
     <string name="onboarding_step">Шаг %1$d из %2$d</string>
     <string name="onboarding_next">Далее</string>
