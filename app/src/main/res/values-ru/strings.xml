@@ -302,7 +302,7 @@
     <string name="action_send">Отправить</string>
     <string name="action_receive">Получить</string>
     <string name="action_save">Сохранить</string>
-    <string name="action_cancel">Отмена</string>
+    <string name="action_cancel">Отмена</string>\n    <string name="action_create">Создать</string>
     <string name="action_close">Закрыть</string>
     <string name="action_copy">Скопировать</string>
     <string name="action_reset">Сбросить</string>
@@ -348,6 +348,15 @@
     <string name="chats_title">Мои чаты</string>
     <string name="profile_tab_my_chats">Мои чаты</string>
     <string name="profile_tab_online">В сети</string>
+    <string name="groups_tab">Группы</string>
+    <string name="create_group">Создать группу</string>
+    <string name="group_name_hint">Название группы</string>
+    <string name="join_group">Вступить</string>
+    <string name="group_messages_empty">Пока нет сообщений. Скажите привет!</string>
+    <string name="group_no_groups">Групп пока нет</string>
+    <string name="group_no_groups_hint">Создайте группу или вступите в найденную</string>
+    <string name="group_discovered">Найдена</string>
+    <string name="group_member_you">Вы</string>
     <string name="profile_no_online">Нет пользователей в сети</string>
     <string name="profile_refresh">Обновить</string>
     <string name="profile_no_contacts">Пока нет собеседников</string>

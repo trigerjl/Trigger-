@@ -35,6 +35,15 @@
     <string name="nav_mining">Mining</string>
     <string name="nav_profile">Profile</string>
     <string name="nav_chats">Chats</string>
+    <string name="groups_tab">Groups</string>
+    <string name="create_group">Create group</string>
+    <string name="group_name_hint">Group name</string>
+    <string name="join_group">Join</string>
+    <string name="group_messages_empty">No messages yet. Say hello!</string>
+    <string name="group_no_groups">No groups yet</string>
+    <string name="group_no_groups_hint">Create a group or join a discovered one</string>
+    <string name="group_discovered">Discovered</string>
+    <string name="group_member_you">You</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_market">Market</string>
     <string name="market_title">Market</string>
@@ -303,7 +312,7 @@
     <string name="action_send">Send</string>
     <string name="action_receive">Receive</string>
     <string name="action_save">Save</string>
-    <string name="action_cancel">Cancel</string>
+    <string name="action_cancel">Cancel</string>\n    <string name="action_create">Create</string>
     <string name="action_close">Close</string>
     <string name="action_copy">Copy</string>
     <string name="action_reset">Reset</string>

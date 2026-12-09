@@ -231,14 +231,25 @@ public class ProfileAndChatFragment extends Fragment {
         onlineAdapter = new PeerAdapter(false);
         onlineRecycler.setAdapter(onlineAdapter);
 
-        pagerChats.setAdapter(new ProfilePagerAdapter(pageMyChats, pageOnline));
+        View pageGroups = inflater.inflate(R.layout.page_profile_groups, pagerChats, false);
+        // embed GroupsFragment into the groups page container
+        if (getChildFragmentManager().findFragmentById(R.id.groups_page_container) == null) {
+            getChildFragmentManager().beginTransaction()
+                    .replace(R.id.groups_page_container, new GroupsFragment())
+                    .commitNowAllowingStateLoss();
+        }
+
+        pagerChats.setAdapter(new ProfilePagerAdapter(pageMyChats, pageOnline, pageGroups));
         if (tabChats != null) {
             tabMediator = new TabLayoutMediator(tabChats, pagerChats,
-                    (tab, position) -> tab.setText(position == 1
-                            ? R.string.profile_tab_online
-                            : R.string.profile_tab_my_chats));
+                    (tab, position) -> {
+                        if (position == 1) tab.setText(R.string.profile_tab_online);
+                        else if (position == 2) tab.setText(R.string.groups_tab);
+                        else tab.setText(R.string.profile_tab_my_chats);
+                    });
             tabMediator.attach();
         }
+
 
         etSearchUsername = view.findViewById(R.id.et_search_username);
         tvSearchResult = view.findViewById(R.id.tv_search_result);
@@ -768,8 +779,8 @@ public class ProfileAndChatFragment extends Fragment {
     private static final class ProfilePagerAdapter extends RecyclerView.Adapter<ProfilePagerAdapter.PageHolder> {
         private final View[] pages;
 
-        ProfilePagerAdapter(View chats, View online) {
-            this.pages = new View[]{chats, online};
+        ProfilePagerAdapter(View... pages) {
+            this.pages = pages;
         }
 
         @NonNull

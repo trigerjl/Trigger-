@@ -90,6 +90,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".GroupChatActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+        <activity
             android:name=".TransferActivity"
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
