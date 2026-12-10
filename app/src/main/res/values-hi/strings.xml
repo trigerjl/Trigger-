@@ -14,13 +14,8 @@
 
     <string name="onboarding_title_1">नेटवर्क नोड</string>
     <string name="onboarding_text_1">आपका फ़ोन ब्लॉकचेन नेटवर्क का एक नोड है।</string>
-    <string name="onboarding_subtitle_1">आपका फ़ोन नेटवर्क का हिस्सा है</string>
-    <string name="onboarding_title_2">TRG माइनिंग</string>
     <string name="onboarding_text_2">अपना फ़ोन चालू रखकर TRG माइन करें। नेटवर्क जितना स्थिर होगा, इनाम उतना बड़ा होगा।</string>
-    <string name="onboarding_subtitle_2">फ़ोन चालू रखते हुए माइन करें</string>
-    <string name="onboarding_title_3">सीधा संचार</string>
     <string name="onboarding_text_3">अन्य उपयोगकर्ताओं से सीधे चैट करें। कोई सर्वर या बिचौलिया नहीं।</string>
-    <string name="onboarding_subtitle_3">कोई सर्वर या बिचौलिया नहीं</string>
     <string name="onboarding_step">चरण %1$d / %2$d</string>
     <string name="onboarding_next">आगे</string>
     <string name="onboarding_start">शुरू करें</string>
@@ -31,22 +26,11 @@
     <string name="nav_settings">सेटिंग्स</string>
     <string name="nav_market">बाज़ार</string>
     <string name="network_no_connection">कोई नेटवर्क नहीं</string>
-    <string name="market_title">बाज़ार</string>
     <string name="market_add_item">सूची बनाएं</string>
     <string name="market_buy">खरीदें</string>
     <string name="market_no_items">अभी कोई सूची नहीं</string>
-    <string name="market_field_title">शीर्षक</string>
-    <string name="market_field_description">विवरण</string>
-    <string name="market_field_price">मूल्य (TRG)</string>
-    <string name="market_create">बनाएं</string>
-    <string name="market_invalid">शीर्षक और मान्य मूल्य दर्ज करें</string>
-    <string name="market_seller_format">विक्रेता: %1$s</string>
-    <string name="market_price_format">%1$s TRG</string>
 
     <string name="wallet_balance_title">मेरा बैलेंस</string>
-    <string name="wallet_deposit">जमा करें</string>
-    <string name="wallet_withdraw">निकालें</string>
-    <string name="wallet_show_qr">QR दिखाएं</string>
     <string name="wallet_scan_qr">QR स्कैन करें</string>
     <string name="wallet_history_title">लेन-देन इतिहास</string>
     <string name="mining_stats_title">आँकड़े</string>
@@ -60,8 +44,6 @@
     <string name="pin_title">PIN कोड दर्ज करें</string>
 
     <string name="action_send">भेजें</string>
-    <string name="action_receive">प्राप्त करें</string>
-    <string name="action_save">सहेजें</string>
     <string name="action_cancel">रद्द करें</string>
     <string name="action_close">बंद करें</string>
     <string name="action_copy">कॉपी करें</string>
@@ -74,7 +56,6 @@
     <string name="wallet_history_empty">अभी कोई लेन-देन नहीं</string>
     <string name="wallet_history_empty_hint">माइनिंग इनाम और ट्रांसफ़र यहाँ दिखेंगे</string>
     <string name="wallet_address_not_ready">वॉलेट पता अभी तैयार नहीं है</string>
-    <string name="wallet_address_format">पता: %1$s</string>
 
     <string name="mining_realtime_subtitle">रीयल-टाइम में अपडेट होता है</string>
     <string name="mining_total_blocks">कुल ब्लॉक</string>
@@ -83,7 +64,6 @@
     <string name="mining_last_hash">अंतिम हैश</string>
     <string name="mining_hint_start">माइनिंग शुरू करने के लिए टैप करें</string>
     <string name="mining_hint_stop">माइनिंग रोकने के लिए टैप करें</string>
-    <string name="mining_active">सक्रिय</string>
     <string name="mining_stop">रोकें</string>
     <string name="mining_duration_days_hours">%1$dदि %2$dघं</string>
     <string name="mining_duration_hours_minutes">%1$dघं %2$dमि</string>
@@ -92,19 +72,14 @@
 
     <string name="profile_change_avatar">अवतार बदलें</string>
     <string name="profile_nickname_hint">उपनाम</string>
-    <string name="profile_save_profile">प्रोफ़ाइल सहेजें</string>
     <string name="profile_share_id">मेरी ID कॉपी करें</string>
     <string name="profile_find_hint">दोस्त का Endpoint ID दर्ज करें</string>
-    <string name="profile_find_tip">Endpoint ID या उपनाम से दोस्त खोजें। अपनी ID कॉपी करें और दोस्त को भेजें।</string>
     <string name="profile_search_hint">उपनाम से खोजें</string>
     <string name="profile_search">खोजें</string>
-    <string name="profile_open_chat">चैट खोलें</string>
-    <string name="profile_contacts">संपर्क</string>
     <string name="profile_refresh">रीफ़्रेश करें</string>
     <string name="profile_no_contacts">अभी कोई संपर्क नहीं</string>
     <string name="profile_no_contacts_hint">उपनाम से मित्र खोजें या नेटवर्क से जुड़ें</string>
     <string name="profile_reputation_format">प्रतिष्ठा: %1$d · %2$s</string>
-    <string name="profile_id_unavailable">ID उपलब्ध नहीं</string>
     <string name="profile_endpoint_unavailable">Endpoint ID उपलब्ध नहीं</string>
     <string name="profile_endpoint_copied">Endpoint ID कॉपी हो गई</string>
     <string name="profile_saved">प्रोफ़ाइल सहेजी गई</string>
@@ -113,33 +88,18 @@
     <string name="profile_enter_nickname">खोजने के लिए उपनाम दर्ज करें</string>
     <string name="profile_searching">नेटवर्क में खोज रहे हैं…</string>
     <string name="profile_not_found">संपर्क नहीं मिला: खोजने के लिए कोई जुड़ा पीयर नहीं।</string>
-    <string name="profile_found">मिला: %1$s</string>
-    <string name="profile_found_network">नेटवर्क पर मिला: %1$s</string>
-    <string name="profile_pex_hint">मोबाइल डेटा पर, खोज जुड़े पीयर्स की श्रृंखला (PEX) से होती है। कम से कम एक ज्ञात पीयर आवश्यक है।</string>
     <string name="profile_peer_online">ऑनलाइन</string>
-    <string name="profile_peer_found">मिला</string>
-    <string name="profile_choose_avatar">अवतार चुनें</string>
     <string name="profile_gallery_error">गैलरी खोलने में विफल</string>
     <string name="profile_saving_avatar">अवतार सहेजा जा रहा है…</string>
     <string name="profile_avatar_save_error">अवतार सहेजने में विफल</string>
-    <string name="profile_avatar_updated">अवतार अपडेट हो गया</string>
 
     <string name="settings_subtitle">रूप, माइनिंग और नेटवर्क</string>
     <string name="settings_theme">थीम</string>
     <string name="settings_theme_subtitle">हल्की या गहरी</string>
-    <string name="settings_pin">PIN कोड</string>
     <string name="settings_pin_not_set">सेट नहीं</string>
     <string name="settings_export_keys">कुंजियाँ निर्यात करें</string>
-    <string name="settings_export_keys_subtitle">निजी कुंजी का बैकअप</string>
-    <string name="settings_reset_counter">काउंटर रीसेट करें</string>
-    <string name="settings_reset_counter_subtitle">ब्लॉक काउंटर रीसेट करें</string>
-    <string name="settings_network_nodes">नेटवर्क नोड्स</string>
-    <string name="settings_connected_zero">जुड़े: 0</string>
-    <string name="settings_connected_format">जुड़े: %1$d</string>
     <string name="settings_about">परिचय</string>
     <string name="settings_footer">Trigger — विकेंद्रीकृत नेटवर्क</string>
-    <string name="settings_reset_title">काउंटर रीसेट करें?</string>
-    <string name="settings_reset_message">ब्लॉक काउंटर रीसेट हो जाएगा। लेन-देन इतिहास और चेन अपरिवर्तित रहेंगे।</string>
     <string name="settings_counter_reset_toast">ब्लॉक काउंटर रीसेट हो गया</string>
     <string name="settings_pin_set">सेट · बदलने के लिए टैप करें</string>
     <string name="settings_pin_not_set_action">सेट नहीं · सेट करने के लिए टैप करें</string>
@@ -155,18 +115,12 @@
     <string name="transfer_enter_amount">राशि दर्ज करें</string>
     <string name="transfer_qr_no_wallet">QR कोड में कोई वॉलेट पता नहीं मिला</string>
 
-    <string name="qr_read_error">QR कोड पढ़ने में विफल</string>
-    <string name="scan_cancelled">स्कैन रद्द किया गया</string>
-    <string name="qr_no_address">QR कोड में कोई पता नहीं मिला</string>
-    <string name="qr_scanned_title">QR कोड स्कैन हो गया</string>
-    <string name="qr_scanned_message">वॉलेट पता:\n\n%1$s</string>
 
     <string name="tx_sent">भेजा गया</string>
     <string name="tx_received">प्राप्त हुआ</string>
     <string name="tx_fee_burn">शुल्क बर्न</string>
     <string name="tx_mining_reward">माइनिंग इनाम</string>
     <string name="status_confirmed">पुष्ट</string>
-    <string name="tx_hash_copied">हैश कॉपी हो गया</string>
 
     <string name="action_ok">ठीक है</string>
     <string name="action_skip">छोड़ें</string>
@@ -216,7 +170,6 @@
 
     <string name="chat_iroh_title">Iroh चैट</string>
     <string name="chat_iroh_p2p_title">Iroh P2P चैट</string>
-    <string name="chat_open">चैट खोलें</string>
     <string name="chat_my_endpoint_placeholder">मेरा Endpoint ID: -</string>
     <string name="chat_exchange_endpoint_hint">अपने संपर्क के साथ Endpoint ID साझा करें</string>
     <string name="chat_connected_peers">जुड़े संपर्क</string>
@@ -231,22 +184,12 @@
     <string name="chat_ready">तैयार: सूची से एक संपर्क चुनें</string>
     <string name="chat_peer_connected">जुड़ा</string>
     <string name="chat_peer_found_on_send">मिला, भेजने पर जुड़ेगा</string>
-    <string name="chat_connecting"> · जुड़ रहे हैं…</string>
-    <string name="chat_connected"> · जुड़ा</string>
-    <string name="chat_error_format"> · त्रुटि: %1$s</string>
-    <string name="chat_peer_not_selected">चयनित नहीं</string>
     <string name="toast_no_peer_selected">कोई संपर्क चयनित नहीं</string>
     <string name="toast_message_from_format">%1$s से संदेश</string>
     <string name="chat_self">आप</string>
     <string name="chat_peer">संपर्क</string>
 
-    <string name="profile_title">प्रोफ़ाइल</string>
-    <string name="profile_avatar">अवतार</string>
-    <string name="profile_copy_endpoint">मेरा Endpoint ID कॉपी करें</string>
 
-    <string name="nodes_list_title">नोड सूची</string>
-    <string name="nodes_empty">कोई जुड़ा नोड नहीं</string>
-    <string name="nodes_my_endpoint_format">मेरा Endpoint ID: %1$s</string>
 
     <string name="pin_enter_title">PIN कोड दर्ज करें</string>
     <string name="pin_enter_subtitle">ऐप अनलॉक करने के लिए PIN कोड दर्ज करें</string>
@@ -306,7 +249,6 @@
     <string name="reputation_level_reliable">विश्वसनीय</string>
     <string name="reputation_level_expert">विशेषज्ञ</string>
 
-    <string name="error_wallet_unavailable">वॉलेट उपलब्ध नहीं</string>
     <string name="error_invalid_recipient">अमान्य प्राप्तकर्ता पता</string>
     <string name="error_self_transfer">आप अपने आप को ट्रांसफ़र नहीं भेज सकते</string>
     <string name="error_invalid_amount">अमान्य राशि</string>
@@ -319,10 +261,6 @@
     <string name="chart_start">शुरू</string>
     <string name="chart_now">अब</string>
 
-    <string name="onboarding_welcome">विकेंद्रीकृत नेटवर्क में आपका स्वागत है</string>
-    <string name="onboarding_feature_phone">आपका फ़ोन नेटवर्क का हिस्सा है</string>
-    <string name="onboarding_feature_mine">फ़ोन चालू रहते हुए माइन करें</string>
-    <string name="onboarding_feature_no_servers">कोई सर्वर या बिचौलिया नहीं</string>
 
     <string name="wallet_qr_title">वॉलेट QR कोड</string>
     <string name="wallet_qr_hint">TRG प्राप्त करने के लिए यह कोड प्रेषक को दिखाएं</string>
@@ -341,13 +279,9 @@
     <string name="tx_status">स्थिति</string>
     <string name="tx_hash">हैश</string>
     <string name="tx_copy_hash">हैश कॉपी करें</string>
-    <string name="nodes_peer_connected">जुड़ा</string>
-    <string name="nodes_peer_found">मिला</string>
     <string name="error_qr_generate">QR कोड बनाने में विफल</string>
     <string name="error_camera_permission">स्कैनिंग के लिए कैमरा अनुमति आवश्यक है</string>
 
-    <string name="label_id_format">ID: %1$s</string>
-    <string name="profile_endpoint_id_format">Endpoint ID: %1$s</string>
     <string name="amount_zero_aura">0 TRG</string>
     <string name="amount_plus_zero_aura">+0 TRG</string>
     <string name="amount_format">%1$s TRG</string>
@@ -358,7 +292,6 @@
     <string name="hint_address_placeholder">0x...</string>
     <string name="hint_amount_placeholder">0.00</string>
     <string name="token_aura">TRG</string>
-    <string name="brand_upper">TRIGGER</string>
     <string name="pin_key_0">0</string>
     <string name="pin_key_1">1</string>
     <string name="pin_key_2">2</string>

@@ -14,13 +14,8 @@
 
     <string name="onboarding_title_1">Netzwerkknoten</string>
     <string name="onboarding_text_1">Dein Telefon ist ein Knoten des Blockchain-Netzwerks.</string>
-    <string name="onboarding_subtitle_1">Dein Telefon ist Teil des Netzwerks</string>
-    <string name="onboarding_title_2">TRG-Mining</string>
     <string name="onboarding_text_2">Mine TRG, indem du dein Telefon einfach eingeschaltet lässt. Je stabiler das Netzwerk, desto höher die Belohnung.</string>
-    <string name="onboarding_subtitle_2">Mine, während dein Telefon eingeschaltet bleibt</string>
-    <string name="onboarding_title_3">Direkte Kommunikation</string>
     <string name="onboarding_text_3">Chatte direkt mit anderen Nutzern. Ohne Server oder Vermittler.</string>
-    <string name="onboarding_subtitle_3">Ohne Server oder Vermittler</string>
     <string name="onboarding_step">Schritt %1$d von %2$d</string>
     <string name="onboarding_next">Weiter</string>
     <string name="onboarding_start">Starten</string>
@@ -31,22 +26,11 @@
     <string name="nav_settings">Einstellungen</string>
     <string name="nav_market">Markt</string>
     <string name="network_no_connection">Kein Netzwerk</string>
-    <string name="market_title">Markt</string>
     <string name="market_add_item">Anzeige erstellen</string>
     <string name="market_buy">Kaufen</string>
     <string name="market_no_items">Noch keine Anzeigen</string>
-    <string name="market_field_title">Titel</string>
-    <string name="market_field_description">Beschreibung</string>
-    <string name="market_field_price">Preis (TRG)</string>
-    <string name="market_create">Erstellen</string>
-    <string name="market_invalid">Titel und gültigen Preis eingeben</string>
-    <string name="market_seller_format">Verkäufer: %1$s</string>
-    <string name="market_price_format">%1$s TRG</string>
 
     <string name="wallet_balance_title">Mein Guthaben</string>
-    <string name="wallet_deposit">Einzahlen</string>
-    <string name="wallet_withdraw">Auszahlen</string>
-    <string name="wallet_show_qr">QR anzeigen</string>
     <string name="wallet_scan_qr">QR scannen</string>
     <string name="wallet_history_title">Transaktionsverlauf</string>
     <string name="mining_stats_title">Statistiken</string>
@@ -60,8 +44,6 @@
     <string name="pin_title">PIN-Code eingeben</string>
 
     <string name="action_send">Senden</string>
-    <string name="action_receive">Empfangen</string>
-    <string name="action_save">Speichern</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="action_close">Schließen</string>
     <string name="action_copy">Kopieren</string>
@@ -74,7 +56,6 @@
     <string name="wallet_history_empty">Noch keine Transaktionen</string>
     <string name="wallet_history_empty_hint">Mining-Belohnungen und Überweisungen erscheinen hier</string>
     <string name="wallet_address_not_ready">Wallet-Adresse ist noch nicht bereit</string>
-    <string name="wallet_address_format">Adresse: %1$s</string>
 
     <string name="mining_realtime_subtitle">In Echtzeit aktualisiert</string>
     <string name="mining_total_blocks">Blöcke insgesamt</string>
@@ -83,7 +64,6 @@
     <string name="mining_last_hash">Letzter Hash</string>
     <string name="mining_hint_start">Tippen, um das Mining zu starten</string>
     <string name="mining_hint_stop">Tippen, um das Mining zu stoppen</string>
-    <string name="mining_active">Aktiv</string>
     <string name="mining_stop">STOPP</string>
     <string name="mining_duration_days_hours">%1$dT %2$dStd</string>
     <string name="mining_duration_hours_minutes">%1$dStd %2$dMin</string>
@@ -92,19 +72,14 @@
 
     <string name="profile_change_avatar">Avatar ändern</string>
     <string name="profile_nickname_hint">Spitzname</string>
-    <string name="profile_save_profile">Profil speichern</string>
     <string name="profile_share_id">Meine ID kopieren</string>
     <string name="profile_find_hint">Endpoint-ID des Freundes eingeben</string>
-    <string name="profile_find_tip">Finde einen Freund per Endpoint-ID oder Spitznamen. Kopiere deine ID und sende sie deinem Freund.</string>
     <string name="profile_search_hint">Nach Spitzname suchen</string>
     <string name="profile_search">Suchen</string>
-    <string name="profile_open_chat">Chat öffnen</string>
-    <string name="profile_contacts">Kontakte</string>
     <string name="profile_refresh">Aktualisieren</string>
     <string name="profile_no_contacts">Noch keine Kontakte</string>
     <string name="profile_no_contacts_hint">Finde einen Freund über den Spitznamen oder verbinde dich mit dem Netzwerk</string>
     <string name="profile_reputation_format">Reputation: %1$d · %2$s</string>
-    <string name="profile_id_unavailable">ID nicht verfügbar</string>
     <string name="profile_endpoint_unavailable">Endpoint-ID nicht verfügbar</string>
     <string name="profile_endpoint_copied">Endpoint-ID kopiert</string>
     <string name="profile_saved">Profil gespeichert</string>
@@ -113,33 +88,18 @@
     <string name="profile_enter_nickname">Spitzname zum Suchen eingeben</string>
     <string name="profile_searching">Netzwerk wird durchsucht…</string>
     <string name="profile_not_found">Kontakt nicht gefunden: keine verbundenen Peers zum Durchsuchen.</string>
-    <string name="profile_found">Gefunden: %1$s</string>
-    <string name="profile_found_network">Im Netzwerk gefunden: %1$s</string>
-    <string name="profile_pex_hint">Über mobile Daten erfolgt die Suche über die Kette verbundener Peers (PEX). Mindestens ein bekannter Peer ist erforderlich.</string>
     <string name="profile_peer_online">online</string>
-    <string name="profile_peer_found">gefunden</string>
-    <string name="profile_choose_avatar">Avatar wählen</string>
     <string name="profile_gallery_error">Galerie konnte nicht geöffnet werden</string>
     <string name="profile_saving_avatar">Avatar wird gespeichert…</string>
     <string name="profile_avatar_save_error">Avatar konnte nicht gespeichert werden</string>
-    <string name="profile_avatar_updated">Avatar aktualisiert</string>
 
     <string name="settings_subtitle">Darstellung, Mining und Netzwerk</string>
     <string name="settings_theme">Design</string>
     <string name="settings_theme_subtitle">Hell oder dunkel</string>
-    <string name="settings_pin">PIN-Code</string>
     <string name="settings_pin_not_set">Nicht festgelegt</string>
     <string name="settings_export_keys">Schlüssel exportieren</string>
-    <string name="settings_export_keys_subtitle">Backup des privaten Schlüssels</string>
-    <string name="settings_reset_counter">Zähler zurücksetzen</string>
-    <string name="settings_reset_counter_subtitle">Blockzähler zurücksetzen</string>
-    <string name="settings_network_nodes">Netzwerkknoten</string>
-    <string name="settings_connected_zero">Verbunden: 0</string>
-    <string name="settings_connected_format">Verbunden: %1$d</string>
     <string name="settings_about">Über</string>
     <string name="settings_footer">Trigger — ein dezentrales Netzwerk</string>
-    <string name="settings_reset_title">Zähler zurücksetzen?</string>
-    <string name="settings_reset_message">Der Blockzähler wird zurückgesetzt. Transaktionsverlauf und Chain bleiben unverändert.</string>
     <string name="settings_counter_reset_toast">Blockzähler zurückgesetzt</string>
     <string name="settings_pin_set">Festgelegt · zum Ändern tippen</string>
     <string name="settings_pin_not_set_action">Nicht festgelegt · zum Festlegen tippen</string>
@@ -155,18 +115,12 @@
     <string name="transfer_enter_amount">Betrag eingeben</string>
     <string name="transfer_qr_no_wallet">Keine Wallet-Adresse im QR-Code gefunden</string>
 
-    <string name="qr_read_error">QR-Code konnte nicht gelesen werden</string>
-    <string name="scan_cancelled">Scan abgebrochen</string>
-    <string name="qr_no_address">Keine Adresse im QR-Code gefunden</string>
-    <string name="qr_scanned_title">QR-Code gescannt</string>
-    <string name="qr_scanned_message">Wallet-Adresse:\n\n%1$s</string>
 
     <string name="tx_sent">Gesendet</string>
     <string name="tx_received">Empfangen</string>
     <string name="tx_fee_burn">Gebührenverbrennung</string>
     <string name="tx_mining_reward">Mining-Belohnung</string>
     <string name="status_confirmed">Bestätigt</string>
-    <string name="tx_hash_copied">Hash kopiert</string>
 
     <string name="action_ok">OK</string>
     <string name="action_skip">Überspringen</string>
@@ -216,7 +170,6 @@
 
     <string name="chat_iroh_title">Iroh-Chat</string>
     <string name="chat_iroh_p2p_title">Iroh-P2P-Chat</string>
-    <string name="chat_open">Chat öffnen</string>
     <string name="chat_my_endpoint_placeholder">Meine Endpoint-ID: -</string>
     <string name="chat_exchange_endpoint_hint">Tausche Endpoint-IDs mit deinem Kontakt aus</string>
     <string name="chat_connected_peers">Verbundene Kontakte</string>
@@ -231,22 +184,12 @@
     <string name="chat_ready">Bereit: Wähle einen Kontakt aus der Liste</string>
     <string name="chat_peer_connected">verbunden</string>
     <string name="chat_peer_found_on_send">gefunden, verbindet beim Senden</string>
-    <string name="chat_connecting"> · verbinde…</string>
-    <string name="chat_connected"> · verbunden</string>
-    <string name="chat_error_format"> · Fehler: %1$s</string>
-    <string name="chat_peer_not_selected">nicht ausgewählt</string>
     <string name="toast_no_peer_selected">Kein Kontakt ausgewählt</string>
     <string name="toast_message_from_format">Nachricht von %1$s</string>
     <string name="chat_self">Du</string>
     <string name="chat_peer">Kontakt</string>
 
-    <string name="profile_title">Profil</string>
-    <string name="profile_avatar">Avatar</string>
-    <string name="profile_copy_endpoint">Meine Endpoint-ID kopieren</string>
 
-    <string name="nodes_list_title">Knotenliste</string>
-    <string name="nodes_empty">Keine verbundenen Knoten</string>
-    <string name="nodes_my_endpoint_format">Meine Endpoint-ID: %1$s</string>
 
     <string name="pin_enter_title">PIN-Code eingeben</string>
     <string name="pin_enter_subtitle">PIN-Code eingeben, um die App zu entsperren</string>
@@ -306,7 +249,6 @@
     <string name="reputation_level_reliable">Zuverlässig</string>
     <string name="reputation_level_expert">Experte</string>
 
-    <string name="error_wallet_unavailable">Wallet nicht verfügbar</string>
     <string name="error_invalid_recipient">Ungültige Empfängeradresse</string>
     <string name="error_self_transfer">Du kannst keine Überweisung an dich selbst senden</string>
     <string name="error_invalid_amount">Ungültiger Betrag</string>
@@ -319,10 +261,6 @@
     <string name="chart_start">Start</string>
     <string name="chart_now">jetzt</string>
 
-    <string name="onboarding_welcome">Willkommen im dezentralen Netzwerk</string>
-    <string name="onboarding_feature_phone">Dein Telefon ist Teil des Netzwerks</string>
-    <string name="onboarding_feature_mine">Mine, während dein Telefon eingeschaltet bleibt</string>
-    <string name="onboarding_feature_no_servers">Ohne Server oder Vermittler</string>
 
     <string name="wallet_qr_title">Wallet-QR-Code</string>
     <string name="wallet_qr_hint">Zeige diesen Code dem Absender, um TRG zu empfangen</string>
@@ -341,13 +279,9 @@
     <string name="tx_status">Status</string>
     <string name="tx_hash">Hash</string>
     <string name="tx_copy_hash">Hash kopieren</string>
-    <string name="nodes_peer_connected">verbunden</string>
-    <string name="nodes_peer_found">gefunden</string>
     <string name="error_qr_generate">QR-Code konnte nicht erstellt werden</string>
     <string name="error_camera_permission">Kamerazugriff ist zum Scannen erforderlich</string>
 
-    <string name="label_id_format">ID: %1$s</string>
-    <string name="profile_endpoint_id_format">Endpoint-ID: %1$s</string>
     <string name="amount_zero_aura">0 TRG</string>
     <string name="amount_plus_zero_aura">+0 TRG</string>
     <string name="amount_format">%1$s TRG</string>
@@ -358,7 +292,6 @@
     <string name="hint_address_placeholder">0x...</string>
     <string name="hint_amount_placeholder">0.00</string>
     <string name="token_aura">TRG</string>
-    <string name="brand_upper">TRIGGER</string>
     <string name="pin_key_0">0</string>
     <string name="pin_key_1">1</string>
     <string name="pin_key_2">2</string>

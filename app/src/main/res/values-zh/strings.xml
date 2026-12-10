@@ -14,13 +14,8 @@
 
     <string name="onboarding_title_1">网络节点</string>
     <string name="onboarding_text_1">你的手机是区块链网络的一个节点。</string>
-    <string name="onboarding_subtitle_1">你的手机是网络的一部分</string>
-    <string name="onboarding_title_2">TRG 挖矿</string>
     <string name="onboarding_text_2">只需保持手机开机即可挖掘 TRG。网络越稳定，奖励越高。</string>
-    <string name="onboarding_subtitle_2">保持手机开机即可挖矿</string>
-    <string name="onboarding_title_3">直接沟通</string>
     <string name="onboarding_text_3">直接与其他用户聊天。无需服务器或中间人。</string>
-    <string name="onboarding_subtitle_3">无需服务器或中间人</string>
     <string name="onboarding_step">第 %1$d 步，共 %2$d 步</string>
     <string name="onboarding_next">下一步</string>
     <string name="onboarding_start">开始</string>
@@ -31,22 +26,11 @@
     <string name="nav_settings">设置</string>
     <string name="nav_market">市场</string>
     <string name="network_no_connection">无网络</string>
-    <string name="market_title">市场</string>
     <string name="market_add_item">发布商品</string>
     <string name="market_buy">购买</string>
     <string name="market_no_items">暂无商品</string>
-    <string name="market_field_title">标题</string>
-    <string name="market_field_description">描述</string>
-    <string name="market_field_price">价格 (TRG)</string>
-    <string name="market_create">发布</string>
-    <string name="market_invalid">请输入标题和有效价格</string>
-    <string name="market_seller_format">卖家：%1$s</string>
-    <string name="market_price_format">%1$s TRG</string>
 
     <string name="wallet_balance_title">我的余额</string>
-    <string name="wallet_deposit">充值</string>
-    <string name="wallet_withdraw">提现</string>
-    <string name="wallet_show_qr">显示二维码</string>
     <string name="wallet_scan_qr">扫描二维码</string>
     <string name="wallet_history_title">交易记录</string>
     <string name="mining_stats_title">统计</string>
@@ -60,8 +44,6 @@
     <string name="pin_title">输入 PIN 码</string>
 
     <string name="action_send">发送</string>
-    <string name="action_receive">接收</string>
-    <string name="action_save">保存</string>
     <string name="action_cancel">取消</string>
     <string name="action_close">关闭</string>
     <string name="action_copy">复制</string>
@@ -74,7 +56,6 @@
     <string name="wallet_history_empty">暂无交易</string>
     <string name="wallet_history_empty_hint">挖矿奖励和转账将显示在这里</string>
     <string name="wallet_address_not_ready">钱包地址尚未准备好</string>
-    <string name="wallet_address_format">地址：%1$s</string>
 
     <string name="mining_realtime_subtitle">实时更新</string>
     <string name="mining_total_blocks">总区块数</string>
@@ -83,7 +64,6 @@
     <string name="mining_last_hash">最新哈希</string>
     <string name="mining_hint_start">点击开始挖矿</string>
     <string name="mining_hint_stop">点击停止挖矿</string>
-    <string name="mining_active">活跃</string>
     <string name="mining_stop">停止</string>
     <string name="mining_duration_days_hours">%1$d天 %2$d小时</string>
     <string name="mining_duration_hours_minutes">%1$d小时 %2$d分</string>
@@ -92,19 +72,14 @@
 
     <string name="profile_change_avatar">更换头像</string>
     <string name="profile_nickname_hint">昵称</string>
-    <string name="profile_save_profile">保存个人资料</string>
     <string name="profile_share_id">复制我的ID</string>
     <string name="profile_find_hint">输入好友的 Endpoint ID</string>
-    <string name="profile_find_tip">通过 Endpoint ID 或昵称查找好友。复制你的 ID 并发送给好友。</string>
     <string name="profile_search_hint">按昵称搜索</string>
     <string name="profile_search">查找</string>
-    <string name="profile_open_chat">打开聊天</string>
-    <string name="profile_contacts">联系人</string>
     <string name="profile_refresh">刷新</string>
     <string name="profile_no_contacts">暂无联系人</string>
     <string name="profile_no_contacts_hint">按昵称查找朋友或连接到网络</string>
     <string name="profile_reputation_format">信誉：%1$d · %2$s</string>
-    <string name="profile_id_unavailable">ID 不可用</string>
     <string name="profile_endpoint_unavailable">Endpoint ID 不可用</string>
     <string name="profile_endpoint_copied">Endpoint ID 已复制</string>
     <string name="profile_saved">个人资料已保存</string>
@@ -113,33 +88,18 @@
     <string name="profile_enter_nickname">输入昵称以搜索</string>
     <string name="profile_searching">正在搜索网络…</string>
     <string name="profile_not_found">未找到联系人：没有可搜索的已连接节点。</string>
-    <string name="profile_found">已找到：%1$s</string>
-    <string name="profile_found_network">在网络中找到：%1$s</string>
-    <string name="profile_pex_hint">在移动数据下，搜索会通过已连接节点的链路（PEX）进行。至少需要一个已知节点。</string>
     <string name="profile_peer_online">在线</string>
-    <string name="profile_peer_found">已找到</string>
-    <string name="profile_choose_avatar">选择头像</string>
     <string name="profile_gallery_error">无法打开相册</string>
     <string name="profile_saving_avatar">正在保存头像…</string>
     <string name="profile_avatar_save_error">无法保存头像</string>
-    <string name="profile_avatar_updated">头像已更新</string>
 
     <string name="settings_subtitle">外观、挖矿和网络</string>
     <string name="settings_theme">主题</string>
     <string name="settings_theme_subtitle">浅色或深色</string>
-    <string name="settings_pin">PIN 码</string>
     <string name="settings_pin_not_set">未设置</string>
     <string name="settings_export_keys">导出密钥</string>
-    <string name="settings_export_keys_subtitle">私钥备份</string>
-    <string name="settings_reset_counter">重置计数器</string>
-    <string name="settings_reset_counter_subtitle">重置区块计数器</string>
-    <string name="settings_network_nodes">网络节点</string>
-    <string name="settings_connected_zero">已连接：0</string>
-    <string name="settings_connected_format">已连接：%1$d</string>
     <string name="settings_about">关于</string>
     <string name="settings_footer">Trigger — 去中心化网络</string>
-    <string name="settings_reset_title">重置计数器？</string>
-    <string name="settings_reset_message">区块计数器将被重置。交易记录和链将保持不变。</string>
     <string name="settings_counter_reset_toast">区块计数器已重置</string>
     <string name="settings_pin_set">已设置 · 点击更改</string>
     <string name="settings_pin_not_set_action">未设置 · 点击设置</string>
@@ -155,18 +115,12 @@
     <string name="transfer_enter_amount">输入金额</string>
     <string name="transfer_qr_no_wallet">二维码中未找到钱包地址</string>
 
-    <string name="qr_read_error">无法读取二维码</string>
-    <string name="scan_cancelled">扫描已取消</string>
-    <string name="qr_no_address">二维码中未找到地址</string>
-    <string name="qr_scanned_title">二维码已扫描</string>
-    <string name="qr_scanned_message">钱包地址：\n\n%1$s</string>
 
     <string name="tx_sent">已发送</string>
     <string name="tx_received">已接收</string>
     <string name="tx_fee_burn">手续费销毁</string>
     <string name="tx_mining_reward">挖矿奖励</string>
     <string name="status_confirmed">已确认</string>
-    <string name="tx_hash_copied">哈希已复制</string>
 
     <string name="action_ok">确定</string>
     <string name="action_skip">跳过</string>
@@ -216,7 +170,6 @@
 
     <string name="chat_iroh_title">Iroh 聊天</string>
     <string name="chat_iroh_p2p_title">Iroh P2P 聊天</string>
-    <string name="chat_open">打开聊天</string>
     <string name="chat_my_endpoint_placeholder">我的 Endpoint ID：-</string>
     <string name="chat_exchange_endpoint_hint">与联系人交换 Endpoint ID</string>
     <string name="chat_connected_peers">已连接的联系人</string>
@@ -231,22 +184,12 @@
     <string name="chat_ready">就绪：从列表中选择联系人</string>
     <string name="chat_peer_connected">已连接</string>
     <string name="chat_peer_found_on_send">已找到，发送时连接</string>
-    <string name="chat_connecting"> · 正在连接…</string>
-    <string name="chat_connected"> · 已连接</string>
-    <string name="chat_error_format"> · 错误：%1$s</string>
-    <string name="chat_peer_not_selected">未选择</string>
     <string name="toast_no_peer_selected">未选择联系人</string>
     <string name="toast_message_from_format">来自 %1$s 的消息</string>
     <string name="chat_self">你</string>
     <string name="chat_peer">联系人</string>
 
-    <string name="profile_title">个人资料</string>
-    <string name="profile_avatar">头像</string>
-    <string name="profile_copy_endpoint">复制我的 Endpoint ID</string>
 
-    <string name="nodes_list_title">节点列表</string>
-    <string name="nodes_empty">没有已连接的节点</string>
-    <string name="nodes_my_endpoint_format">我的 Endpoint ID：%1$s</string>
 
     <string name="pin_enter_title">输入 PIN 码</string>
     <string name="pin_enter_subtitle">输入 PIN 码以解锁应用</string>
@@ -306,7 +249,6 @@
     <string name="reputation_level_reliable">可靠</string>
     <string name="reputation_level_expert">专家</string>
 
-    <string name="error_wallet_unavailable">钱包不可用</string>
     <string name="error_invalid_recipient">收款地址无效</string>
     <string name="error_self_transfer">不能向自己转账</string>
     <string name="error_invalid_amount">金额无效</string>
@@ -319,10 +261,6 @@
     <string name="chart_start">开始</string>
     <string name="chart_now">现在</string>
 
-    <string name="onboarding_welcome">欢迎来到去中心化网络</string>
-    <string name="onboarding_feature_phone">你的手机是网络的一部分</string>
-    <string name="onboarding_feature_mine">保持手机开机即可挖矿</string>
-    <string name="onboarding_feature_no_servers">无需服务器或中间人</string>
 
     <string name="wallet_qr_title">钱包二维码</string>
     <string name="wallet_qr_hint">向发送方展示此代码以接收 TRG</string>
@@ -341,13 +279,9 @@
     <string name="tx_status">状态</string>
     <string name="tx_hash">哈希</string>
     <string name="tx_copy_hash">复制哈希</string>
-    <string name="nodes_peer_connected">已连接</string>
-    <string name="nodes_peer_found">已找到</string>
     <string name="error_qr_generate">无法创建二维码</string>
     <string name="error_camera_permission">扫描需要相机权限</string>
 
-    <string name="label_id_format">ID：%1$s</string>
-    <string name="profile_endpoint_id_format">Endpoint ID：%1$s</string>
     <string name="amount_zero_aura">0 TRG</string>
     <string name="amount_plus_zero_aura">+0 TRG</string>
     <string name="amount_format">%1$s TRG</string>
@@ -358,7 +292,6 @@
     <string name="hint_address_placeholder">0x...</string>
     <string name="hint_amount_placeholder">0.00</string>
     <string name="token_aura">TRG</string>
-    <string name="brand_upper">TRIGGER</string>
     <string name="pin_key_0">0</string>
     <string name="pin_key_1">1</string>
     <string name="pin_key_2">2</string>

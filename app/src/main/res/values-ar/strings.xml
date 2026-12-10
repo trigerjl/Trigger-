@@ -14,13 +14,8 @@
 
     <string name="onboarding_title_1">عقدة الشبكة</string>
     <string name="onboarding_text_1">هاتفك عقدة في شبكة البلوكتشين.</string>
-    <string name="onboarding_subtitle_1">هاتفك جزء من الشبكة</string>
-    <string name="onboarding_title_2">تعدين TRG</string>
     <string name="onboarding_text_2">قم بتعدين TRG بمجرد إبقاء هاتفك قيد التشغيل. كلما كانت الشبكة أكثر استقرارًا، زادت المكافأة.</string>
-    <string name="onboarding_subtitle_2">عدّن مع إبقاء هاتفك قيد التشغيل</string>
-    <string name="onboarding_title_3">تواصل مباشر</string>
     <string name="onboarding_text_3">تحدث مع المستخدمين الآخرين مباشرة. بدون خوادم أو وسطاء.</string>
-    <string name="onboarding_subtitle_3">بدون خوادم أو وسطاء</string>
     <string name="onboarding_step">الخطوة %1$d من %2$d</string>
     <string name="onboarding_next">التالي</string>
     <string name="onboarding_start">ابدأ</string>
@@ -31,22 +26,11 @@
     <string name="nav_settings">الإعدادات</string>
     <string name="nav_market">السوق</string>
     <string name="network_no_connection">لا توجد شبكة</string>
-    <string name="market_title">السوق</string>
     <string name="market_add_item">إنشاء إعلان</string>
     <string name="market_buy">شراء</string>
     <string name="market_no_items">لا توجد إعلانات بعد</string>
-    <string name="market_field_title">العنوان</string>
-    <string name="market_field_description">الوصف</string>
-    <string name="market_field_price">السعر (TRG)</string>
-    <string name="market_create">إنشاء</string>
-    <string name="market_invalid">أدخل عنوانًا وسعرًا صالحًا</string>
-    <string name="market_seller_format">البائع: %1$s</string>
-    <string name="market_price_format">%1$s TRG</string>
 
     <string name="wallet_balance_title">رصيدي</string>
-    <string name="wallet_deposit">إيداع</string>
-    <string name="wallet_withdraw">سحب</string>
-    <string name="wallet_show_qr">عرض رمز QR</string>
     <string name="wallet_scan_qr">مسح رمز QR</string>
     <string name="wallet_history_title">سجل المعاملات</string>
     <string name="mining_stats_title">الإحصائيات</string>
@@ -60,8 +44,6 @@
     <string name="pin_title">أدخل رمز PIN</string>
 
     <string name="action_send">إرسال</string>
-    <string name="action_receive">استلام</string>
-    <string name="action_save">حفظ</string>
     <string name="action_cancel">إلغاء</string>
     <string name="action_close">إغلاق</string>
     <string name="action_copy">نسخ</string>
@@ -74,7 +56,6 @@
     <string name="wallet_history_empty">لا توجد معاملات بعد</string>
     <string name="wallet_history_empty_hint">ستظهر مكافآت التعدين والتحويلات هنا</string>
     <string name="wallet_address_not_ready">عنوان المحفظة غير جاهز بعد</string>
-    <string name="wallet_address_format">العنوان: %1$s</string>
 
     <string name="mining_realtime_subtitle">يتم التحديث في الوقت الفعلي</string>
     <string name="mining_total_blocks">إجمالي الكتل</string>
@@ -83,7 +64,6 @@
     <string name="mining_last_hash">آخر تجزئة</string>
     <string name="mining_hint_start">اضغط لبدء التعدين</string>
     <string name="mining_hint_stop">اضغط لإيقاف التعدين</string>
-    <string name="mining_active">نشط</string>
     <string name="mining_stop">إيقاف</string>
     <string name="mining_duration_days_hours">%1$dي %2$dس</string>
     <string name="mining_duration_hours_minutes">%1$dس %2$dد</string>
@@ -92,19 +72,14 @@
 
     <string name="profile_change_avatar">تغيير الصورة الرمزية</string>
     <string name="profile_nickname_hint">الاسم المستعار</string>
-    <string name="profile_save_profile">حفظ الملف الشخصي</string>
     <string name="profile_share_id">نسخ معرّفي</string>
     <string name="profile_find_hint">أدخل Endpoint ID الخاص بصديقك</string>
-    <string name="profile_find_tip">اعثر على صديق عبر Endpoint ID أو الاسم المستعار. انسخ معرّفك وأرسله إلى صديقك.</string>
     <string name="profile_search_hint">البحث بالاسم المستعار</string>
     <string name="profile_search">بحث</string>
-    <string name="profile_open_chat">فتح الدردشة</string>
-    <string name="profile_contacts">جهات الاتصال</string>
     <string name="profile_refresh">تحديث</string>
     <string name="profile_no_contacts">لا توجد جهات اتصال بعد</string>
     <string name="profile_no_contacts_hint">ابحث عن صديق بالاسم المستعار أو اتصل بالشبكة</string>
     <string name="profile_reputation_format">السمعة: %1$d · %2$s</string>
-    <string name="profile_id_unavailable">المعرف غير متاح</string>
     <string name="profile_endpoint_unavailable">Endpoint ID غير متاح</string>
     <string name="profile_endpoint_copied">تم نسخ Endpoint ID</string>
     <string name="profile_saved">تم حفظ الملف الشخصي</string>
@@ -113,33 +88,18 @@
     <string name="profile_enter_nickname">أدخل اسمًا مستعارًا للبحث</string>
     <string name="profile_searching">جارٍ البحث في الشبكة…</string>
     <string name="profile_not_found">لم يتم العثور على جهة الاتصال: لا توجد أقران متصلة للبحث.</string>
-    <string name="profile_found">تم العثور على: %1$s</string>
-    <string name="profile_found_network">تم العثور عليه في الشبكة: %1$s</string>
-    <string name="profile_pex_hint">على بيانات الهاتف المحمول، يتم البحث عبر سلسلة الأقران المتصلة (PEX). يلزم وجود قرين معروف واحد على الأقل.</string>
     <string name="profile_peer_online">متصل</string>
-    <string name="profile_peer_found">تم العثور عليه</string>
-    <string name="profile_choose_avatar">اختر الصورة الرمزية</string>
     <string name="profile_gallery_error">تعذر فتح المعرض</string>
     <string name="profile_saving_avatar">جارٍ حفظ الصورة الرمزية…</string>
     <string name="profile_avatar_save_error">تعذر حفظ الصورة الرمزية</string>
-    <string name="profile_avatar_updated">تم تحديث الصورة الرمزية</string>
 
     <string name="settings_subtitle">المظهر والتعدين والشبكة</string>
     <string name="settings_theme">المظهر</string>
     <string name="settings_theme_subtitle">فاتح أو داكن</string>
-    <string name="settings_pin">رمز PIN</string>
     <string name="settings_pin_not_set">غير محدد</string>
     <string name="settings_export_keys">تصدير المفاتيح</string>
-    <string name="settings_export_keys_subtitle">نسخة احتياطية للمفتاح الخاص</string>
-    <string name="settings_reset_counter">إعادة تعيين العداد</string>
-    <string name="settings_reset_counter_subtitle">إعادة تعيين عداد الكتل</string>
-    <string name="settings_network_nodes">عقد الشبكة</string>
-    <string name="settings_connected_zero">المتصلون: 0</string>
-    <string name="settings_connected_format">المتصلون: %1$d</string>
     <string name="settings_about">حول</string>
     <string name="settings_footer">Trigger — شبكة لامركزية</string>
-    <string name="settings_reset_title">إعادة تعيين العداد؟</string>
-    <string name="settings_reset_message">ستتم إعادة تعيين عداد الكتل. سيبقى سجل المعاملات والسلسلة دون تغيير.</string>
     <string name="settings_counter_reset_toast">تمت إعادة تعيين عداد الكتل</string>
     <string name="settings_pin_set">محدد · اضغط للتغيير</string>
     <string name="settings_pin_not_set_action">غير محدد · اضغط للتحديد</string>
@@ -155,18 +115,12 @@
     <string name="transfer_enter_amount">أدخل المبلغ</string>
     <string name="transfer_qr_no_wallet">لم يتم العثور على عنوان محفظة في رمز QR</string>
 
-    <string name="qr_read_error">تعذر قراءة رمز QR</string>
-    <string name="scan_cancelled">تم إلغاء المسح</string>
-    <string name="qr_no_address">لم يتم العثور على عنوان في رمز QR</string>
-    <string name="qr_scanned_title">تم مسح رمز QR</string>
-    <string name="qr_scanned_message">عنوان المحفظة:\n\n%1$s</string>
 
     <string name="tx_sent">تم الإرسال</string>
     <string name="tx_received">تم الاستلام</string>
     <string name="tx_fee_burn">حرق الرسوم</string>
     <string name="tx_mining_reward">مكافأة التعدين</string>
     <string name="status_confirmed">مؤكد</string>
-    <string name="tx_hash_copied">تم نسخ التجزئة</string>
 
     <string name="action_ok">حسنًا</string>
     <string name="action_skip">تخطي</string>
@@ -216,7 +170,6 @@
 
     <string name="chat_iroh_title">دردشة Iroh</string>
     <string name="chat_iroh_p2p_title">دردشة Iroh P2P</string>
-    <string name="chat_open">فتح الدردشة</string>
     <string name="chat_my_endpoint_placeholder">Endpoint ID الخاص بي: -</string>
     <string name="chat_exchange_endpoint_hint">تبادل Endpoint ID مع جهة الاتصال</string>
     <string name="chat_connected_peers">جهات الاتصال المتصلة</string>
@@ -231,22 +184,12 @@
     <string name="chat_ready">جاهز: اختر جهة اتصال من القائمة</string>
     <string name="chat_peer_connected">متصل</string>
     <string name="chat_peer_found_on_send">تم العثور عليه، يتصل عند الإرسال</string>
-    <string name="chat_connecting"> · جارٍ الاتصال…</string>
-    <string name="chat_connected"> · متصل</string>
-    <string name="chat_error_format"> · خطأ: %1$s</string>
-    <string name="chat_peer_not_selected">غير محدد</string>
     <string name="toast_no_peer_selected">لم يتم تحديد جهة اتصال</string>
     <string name="toast_message_from_format">رسالة من %1$s</string>
     <string name="chat_self">أنت</string>
     <string name="chat_peer">جهة اتصال</string>
 
-    <string name="profile_title">الملف الشخصي</string>
-    <string name="profile_avatar">الصورة الرمزية</string>
-    <string name="profile_copy_endpoint">نسخ Endpoint ID الخاص بي</string>
 
-    <string name="nodes_list_title">قائمة العقد</string>
-    <string name="nodes_empty">لا توجد عقد متصلة</string>
-    <string name="nodes_my_endpoint_format">Endpoint ID الخاص بي: %1$s</string>
 
     <string name="pin_enter_title">أدخل رمز PIN</string>
     <string name="pin_enter_subtitle">أدخل رمز PIN لفتح التطبيق</string>
@@ -306,7 +249,6 @@
     <string name="reputation_level_reliable">موثوق</string>
     <string name="reputation_level_expert">خبير</string>
 
-    <string name="error_wallet_unavailable">المحفظة غير متاحة</string>
     <string name="error_invalid_recipient">عنوان المستلم غير صالح</string>
     <string name="error_self_transfer">لا يمكنك إرسال تحويل إلى نفسك</string>
     <string name="error_invalid_amount">المبلغ غير صالح</string>
@@ -319,10 +261,6 @@
     <string name="chart_start">البداية</string>
     <string name="chart_now">الآن</string>
 
-    <string name="onboarding_welcome">مرحبًا بك في الشبكة اللامركزية</string>
-    <string name="onboarding_feature_phone">هاتفك جزء من الشبكة</string>
-    <string name="onboarding_feature_mine">عدّن مع إبقاء هاتفك قيد التشغيل</string>
-    <string name="onboarding_feature_no_servers">بدون خوادم أو وسطاء</string>
 
     <string name="wallet_qr_title">رمز QR للمحفظة</string>
     <string name="wallet_qr_hint">أظهر هذا الرمز للمرسل لاستلام TRG</string>
@@ -341,13 +279,9 @@
     <string name="tx_status">الحالة</string>
     <string name="tx_hash">التجزئة</string>
     <string name="tx_copy_hash">نسخ التجزئة</string>
-    <string name="nodes_peer_connected">متصل</string>
-    <string name="nodes_peer_found">تم العثور عليه</string>
     <string name="error_qr_generate">تعذر إنشاء رمز QR</string>
     <string name="error_camera_permission">مطلوب الوصول إلى الكاميرا للمسح</string>
 
-    <string name="label_id_format">ID: %1$s</string>
-    <string name="profile_endpoint_id_format">Endpoint ID: %1$s</string>
     <string name="amount_zero_aura">0 TRG</string>
     <string name="amount_plus_zero_aura">+0 TRG</string>
     <string name="amount_format">%1$s TRG</string>
@@ -358,7 +292,6 @@
     <string name="hint_address_placeholder">0x...</string>
     <string name="hint_amount_placeholder">0.00</string>
     <string name="token_aura">TRG</string>
-    <string name="brand_upper">TRIGGER</string>
     <string name="pin_key_0">0</string>
     <string name="pin_key_1">1</string>
     <string name="pin_key_2">2</string>
