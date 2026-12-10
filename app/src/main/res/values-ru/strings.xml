@@ -360,6 +360,16 @@
     <string name="group_leave_confirm">Выйти из группы? Локальные сообщения будут удалены.</string>
     <string name="group_notification_title">Новое сообщение в группе %1$s</string>
     <string name="group_unread_format">%1$d непрочит.</string>
+    <string name="group_attach_file">Прикрепить файл</string>
+    <string name="group_file_download">Скачать</string>
+    <string name="group_file_downloading">Скачивание…</string>
+    <string name="group_file_downloaded">Скачано</string>
+    <string name="group_file_sender_offline">Отправитель не в сети</string>
+    <string name="group_file_too_large">Файл слишком большой (макс. 10 МБ)</string>
+    <string name="group_file_sent">Отправлено</string>
+    <string name="group_file_open">Открыть</string>
+    <string name="group_file_error">Не удалось скачать файл</string>
+    <string name="group_file">Файл</string>
     <string name="group_no_groups">Групп пока нет</string>
     <string name="group_no_groups_hint">Создайте группу или вступите в найденную</string>
     <string name="group_discovered">Найдена</string>

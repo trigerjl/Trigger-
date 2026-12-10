@@ -844,6 +844,71 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         }
     }
 
+    /** Сохраняет файловое сообщение группы (метаданные; filePath может быть пустым). */
+    public long saveGroupFileMessage(String groupId, String senderId, String displayName,
+                                     long timestamp, int status, String dedupKey,
+                                     String filePath, long fileSize, String fileMime,
+                                     String fileMsgId) {
+        if (groupId == null || groupId.isEmpty()
+                || fileMsgId == null || fileMsgId.isEmpty()) {
+            return -1L;
+        }
+        String dedup = dedupKey == null ? "" : dedupKey;
+        if (!dedup.isEmpty() && hasGroupMessageDedup(groupId, dedup)) {
+            return -1L;
+        }
+        ContentValues values = new ContentValues();
+        values.put(COL_GROUP_ID, groupId);
+        values.put(COL_SENDER_ID, senderId == null ? "" : senderId);
+        values.put(COL_TEXT, displayName == null ? "" : displayName);
+        values.put(COL_TIMESTAMP, timestamp > 0L ? timestamp : System.currentTimeMillis());
+        values.put(COL_STATUS, status);
+        values.put(COL_MSG_DEDUP, dedup);
+        values.put(COL_MESSAGE_TYPE, TYPE_FILE);
+        values.put(COL_FILE_PATH, filePath == null ? "" : filePath);
+        values.put(COL_FILE_SIZE, Math.max(0L, fileSize));
+        values.put(COL_FILE_MIME, fileMime == null ? "" : fileMime);
+        values.put(COL_FILE_MSG_ID, fileMsgId);
+        try {
+            return getWritableDatabase().insertOrThrow(TABLE_GROUP_MESSAGES, null, values);
+        } catch (Throwable ignored) {
+            return -1L;
+        }
+    }
+
+    public GroupMessage getGroupMessageByFileMsgId(String groupId, String fileMsgId) {
+        if (groupId == null || groupId.isEmpty()
+                || fileMsgId == null || fileMsgId.isEmpty()) {
+            return null;
+        }
+        try (Cursor c = getReadableDatabase().query(TABLE_GROUP_MESSAGES, null,
+                COL_GROUP_ID + " = ? AND " + COL_FILE_MSG_ID + " = ?",
+                new String[]{groupId, fileMsgId}, null, null, null, "1")) {
+            if (!c.moveToFirst()) {
+                return null;
+            }
+            return rowToGroupMessage(c);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public int updateGroupFileLocalPath(String groupId, String fileMsgId, String localPath) {
+        if (groupId == null || groupId.isEmpty()
+                || fileMsgId == null || fileMsgId.isEmpty()) {
+            return 0;
+        }
+        ContentValues values = new ContentValues();
+        values.put(COL_FILE_PATH, localPath == null ? "" : localPath);
+        try {
+            return getWritableDatabase().update(TABLE_GROUP_MESSAGES, values,
+                    COL_GROUP_ID + " = ? AND " + COL_FILE_MSG_ID + " = ?",
+                    new String[]{groupId, fileMsgId});
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
     public boolean hasGroupMessageDedup(String groupId, String dedupKey) {
         if (groupId == null || groupId.isEmpty()
                 || dedupKey == null || dedupKey.isEmpty()) {
@@ -870,16 +935,26 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().query(TABLE_GROUP_MESSAGES, null,
                 COL_GROUP_ID + " = ?", new String[]{groupId}, null, null, order, lim)) {
             while (c.moveToNext()) {
-                result.add(new GroupMessage(
-                        c.getLong(c.getColumnIndexOrThrow(COL_ID)),
-                        c.getString(c.getColumnIndexOrThrow(COL_GROUP_ID)),
-                        c.getString(c.getColumnIndexOrThrow(COL_SENDER_ID)),
-                        c.getString(c.getColumnIndexOrThrow(COL_TEXT)),
-                        c.getLong(c.getColumnIndexOrThrow(COL_TIMESTAMP)),
-                        c.getInt(c.getColumnIndexOrThrow(COL_STATUS))));
+                result.add(rowToGroupMessage(c));
             }
         }
         return result;
+    }
+
+    @NonNull
+    private static GroupMessage rowToGroupMessage(Cursor c) {
+        return new GroupMessage(
+                c.getLong(c.getColumnIndexOrThrow(COL_ID)),
+                c.getString(c.getColumnIndexOrThrow(COL_GROUP_ID)),
+                c.getString(c.getColumnIndexOrThrow(COL_SENDER_ID)),
+                c.getString(c.getColumnIndexOrThrow(COL_TEXT)),
+                c.getLong(c.getColumnIndexOrThrow(COL_TIMESTAMP)),
+                c.getInt(c.getColumnIndexOrThrow(COL_STATUS)),
+                safeColumnString(c, COL_MESSAGE_TYPE, TYPE_TEXT),
+                safeColumnString(c, COL_FILE_PATH, ""),
+                safeColumnLong(c, COL_FILE_SIZE, 0L),
+                safeColumnString(c, COL_FILE_MIME, ""),
+                safeColumnString(c, COL_FILE_MSG_ID, ""));
     }
 
     public static final class GroupMessage {
@@ -889,19 +964,40 @@ public final class ChatDatabase extends SQLiteOpenHelper {
         public final String text;
         public final long timestamp;
         public final int status;
+        public final String messageType;
+        public final String filePath;
+        public final long fileSize;
+        public final String fileMime;
+        public final String fileMsgId;
 
         GroupMessage(long id, String groupId, String senderId, String text,
                      long timestamp, int status) {
+            this(id, groupId, senderId, text, timestamp, status,
+                    TYPE_TEXT, "", 0L, "", "");
+        }
+
+        GroupMessage(long id, String groupId, String senderId, String text,
+                     long timestamp, int status, String messageType,
+                     String filePath, long fileSize, String fileMime, String fileMsgId) {
             this.id = id;
             this.groupId = groupId;
             this.senderId = senderId;
             this.text = text;
             this.timestamp = timestamp;
             this.status = status;
+            this.messageType = normalizeMessageType(messageType);
+            this.filePath = filePath == null ? "" : filePath;
+            this.fileSize = Math.max(0L, fileSize);
+            this.fileMime = fileMime == null ? "" : fileMime;
+            this.fileMsgId = fileMsgId == null ? "" : fileMsgId;
         }
 
         public boolean isOutgoing() {
             return SENDER_SELF.equals(senderId);
+        }
+
+        public boolean isFile() {
+            return TYPE_FILE.equals(messageType);
         }
     }
 

@@ -144,6 +144,14 @@ public class IrohNode {
         void onError(String msgId, String error);
     }
 
+    /** Приём файлов групповых чатов; не пересекается с DM-listener. */
+    public interface GroupFileTransferListener {
+        void onProgress(String groupId, String msgId, long bytesDone, long totalBytes);
+        void onFileReceived(String groupId, String fromEndpointId, String filePath,
+                            FileTransferManager.FileHeader meta);
+        void onError(String groupId, String msgId, String error);
+    }
+
     public interface OnBlockListener extends BlockManager.OnBlockReceivedListener {
     }
 
@@ -504,9 +512,14 @@ public class IrohNode {
     }
 
     private volatile FileTransferListener fileTransferListener;
+    private volatile GroupFileTransferListener groupFileTransferListener;
 
     public void setFileTransferListener(FileTransferListener l) {
         this.fileTransferListener = l;
+    }
+
+    public void setGroupFileTransferListener(GroupFileTransferListener l) {
+        this.groupFileTransferListener = l;
     }
 
     public void addOnBlockListener(OnBlockListener l) {
@@ -1179,23 +1192,22 @@ public class IrohNode {
 
     private void handleIncomingFileStream(String from, RecvStream recv, String headerJson) {
         FileTransferManager.FileHeader header = FileTransferManager.parseFileHeader(headerJson);
-        FileTransferListener l = fileTransferListener;
         if (header == null) {
             Log.w(TAG, "Iroh: invalid file header from " + from);
-            if (l != null) l.onError("", "invalid file header");
+            fileTransferError(null, "", "invalid file header");
             return;
         }
         if (header.size > FileMessage.MAX_FILE_BYTES) {
-            if (l != null) l.onError(header.msgId, "file too large");
+            fileTransferError(header, header.msgId, "file too large");
             return;
         }
         File dir = (appContext == null) ? null : new File(appContext.getFilesDir(), "received_files");
         if (dir == null) {
-            if (l != null) l.onError(header.msgId, "no context");
+            fileTransferError(header, header.msgId, "no context");
             return;
         }
         if (!dir.exists() && !dir.mkdirs()) {
-            if (l != null) l.onError(header.msgId, "cannot create dir");
+            fileTransferError(header, header.msgId, "cannot create dir");
             return;
         }
         String safeName = FileTransferManager.sanitizeFileName(header.name);
@@ -1212,7 +1224,7 @@ public class IrohNode {
                     throw new IOException("write failed");
                 }
                 received += chunk.length;
-                if (l != null) l.onProgress(header.msgId, received, header.size);
+                fileTransferProgress(header, received);
             }
             if (received != header.size) {
                 throw new IOException("size mismatch");
@@ -1223,13 +1235,47 @@ public class IrohNode {
                 try { target.delete(); } catch (Throwable ignored) {}
                 throw new IOException("sha256 mismatch");
             }
-            if (l != null) l.onFileReceived(from, target.getAbsolutePath(), header);
+            fileTransferReceived(header, from, target.getAbsolutePath());
             Log.i(TAG, "File received from " + from + ": " + target + " (" + received + " bytes)");
         } catch (Throwable t) {
             try { if (target.exists()) target.delete(); } catch (Throwable ignored) {}
             String err = t.getMessage() == null ? t.toString() : t.getMessage();
             Log.e(TAG, "File receive failed: " + err, t);
-            if (l != null) l.onError(header.msgId, err);
+            fileTransferError(header, header.msgId, err);
+        }
+    }
+
+    private static boolean isGroupFile(FileTransferManager.FileHeader header) {
+        return header != null && header.groupId != null && !header.groupId.isEmpty();
+    }
+
+    private void fileTransferError(FileTransferManager.FileHeader header, String msgId, String error) {
+        if (isGroupFile(header)) {
+            GroupFileTransferListener gl = groupFileTransferListener;
+            if (gl != null) gl.onError(header.groupId, msgId, error);
+        } else {
+            FileTransferListener l = fileTransferListener;
+            if (l != null) l.onError(msgId, error);
+        }
+    }
+
+    private void fileTransferProgress(FileTransferManager.FileHeader header, long received) {
+        if (isGroupFile(header)) {
+            GroupFileTransferListener gl = groupFileTransferListener;
+            if (gl != null) gl.onProgress(header.groupId, header.msgId, received, header.size);
+        } else {
+            FileTransferListener l = fileTransferListener;
+            if (l != null) l.onProgress(header.msgId, received, header.size);
+        }
+    }
+
+    private void fileTransferReceived(FileTransferManager.FileHeader header, String from, String path) {
+        if (isGroupFile(header)) {
+            GroupFileTransferListener gl = groupFileTransferListener;
+            if (gl != null) gl.onFileReceived(header.groupId, from, path, header);
+        } else {
+            FileTransferListener l = fileTransferListener;
+            if (l != null) l.onFileReceived(from, path, header);
         }
     }
 
@@ -3884,7 +3930,17 @@ public class IrohNode {
     }
 
     public void sendFileToPeer(String peerId, File file, String forcedMsgId, FileTransferListener listener) {
+        sendFileToPeer(peerId, file, forcedMsgId, "", listener);
+    }
+
+    /**
+     * Отправка файла с необязательным groupId в заголовке. Непустой groupId
+     * направляет приём в {@link GroupFileTransferListener}, не затрагивая DM.
+     */
+    public void sendFileToPeer(String peerId, File file, String forcedMsgId, String groupId,
+                               FileTransferListener listener) {
         final String peer = peerId == null ? "" : peerId.trim();
+        final String gid = groupId == null ? "" : groupId.trim();
         if (peer.isEmpty() || file == null) {
             if (listener != null) listener.onError("", "empty peer or file");
             return;
@@ -3903,7 +3959,8 @@ public class IrohNode {
             try {
                 Connection conn = connectionManager.getOrConnect(peer);
                 bi = IrohIo.openBi(conn);
-                String headerJson = FileTransferManager.buildFileHeader(state, guessMime(file), FileMessage.CHUNK_SIZE);
+                String headerJson = FileTransferManager.buildFileHeader(state, guessMime(file),
+                        FileMessage.CHUNK_SIZE, gid);
                 IrohIo.sendFileHeader(bi.send(), headerJson);
                 long total = state.size;
                 int chunks = state.totalChunks(FileMessage.CHUNK_SIZE);

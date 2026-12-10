@@ -224,9 +224,16 @@ public final class FileTransferManager {
         public final String sha256;
         public final int chunks;
         public final int chunkSize;
+        /** Непустой только для файлов групповых чатов; для DM всегда "". */
+        public final String groupId;
 
         public FileHeader(String msgId, String name, long size, String mime,
                           String sha256, int chunks, int chunkSize) {
+            this(msgId, name, size, mime, sha256, chunks, chunkSize, "");
+        }
+
+        public FileHeader(String msgId, String name, long size, String mime,
+                          String sha256, int chunks, int chunkSize, String groupId) {
             this.msgId = msgId == null ? "" : msgId;
             this.name = name == null ? "" : name;
             this.size = size;
@@ -234,10 +241,16 @@ public final class FileTransferManager {
             this.sha256 = sha256 == null ? "" : sha256;
             this.chunks = chunks;
             this.chunkSize = chunkSize;
+            this.groupId = groupId == null ? "" : groupId;
         }
     }
 
     public static String buildFileHeader(FileTransferState state, String mime, int chunkSize) {
+        return buildFileHeader(state, mime, chunkSize, "");
+    }
+
+    public static String buildFileHeader(FileTransferState state, String mime, int chunkSize,
+                                         String groupId) {
         int chunks = state == null ? 0 : state.totalChunks(chunkSize);
         try {
             JSONObject o = new JSONObject();
@@ -250,6 +263,7 @@ public final class FileTransferManager {
             o.put("sha256", state == null ? "" : state.sha256);
             o.put("chunks", chunks);
             o.put("chunkSize", chunkSize);
+            o.put("groupId", groupId == null ? "" : groupId);
             return o.toString();
         } catch (Throwable t) {
             return "{}";
@@ -277,11 +291,12 @@ public final class FileTransferManager {
             String sha256 = o.optString("sha256", "").trim();
             int chunks = o.optInt("chunks", -1);
             int chunkSize = o.optInt("chunkSize", -1);
+            String groupId = o.optString("groupId", "").trim();
             if (msgId.isEmpty() || name.isEmpty() || size <= 0L || size > FileMessage.MAX_FILE_BYTES) return null;
             if (chunks <= 0 || chunkSize <= 0 || chunkSize > FileMessage.CHUNK_SIZE) return null;
             long expectedChunks = (size + chunkSize - 1L) / chunkSize;
             if (chunks != expectedChunks) return null;
-            return new FileHeader(msgId, name, size, mime, sha256, chunks, chunkSize);
+            return new FileHeader(msgId, name, size, mime, sha256, chunks, chunkSize, groupId);
         } catch (Throwable t) {
             return null;
         }

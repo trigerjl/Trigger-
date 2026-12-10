@@ -86,6 +86,12 @@ final class IrohMessageRouter {
         } else if (text.startsWith(IrohNode.SEARCH_RESPONSE_PREFIX)) {
             node.handleSearchResponse(
                     text.substring(IrohNode.SEARCH_RESPONSE_PREFIX.length()));
+        } else if (text.startsWith(GroupManager.GROUP_FILE_REQ_PREFIX)) {
+            GroupManager.getInstance(context).handleFileRequest(fromPeerId,
+                    text.substring(GroupManager.GROUP_FILE_REQ_PREFIX.length()));
+        } else if (text.startsWith(GroupManager.GROUP_FILE_REQ_ERR_PREFIX)) {
+            GroupManager.getInstance(context).handleFileRequestError(fromPeerId,
+                    text.substring(GroupManager.GROUP_FILE_REQ_ERR_PREFIX.length()));
         } else if (text.startsWith(IrohNode.CHAT_MSG_PREFIX)) {
             node.handleChatMessage(fromPeerId,
                     text.substring(IrohNode.CHAT_MSG_PREFIX.length()));

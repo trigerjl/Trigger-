@@ -7,6 +7,7 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Collections;
@@ -30,8 +31,16 @@ public class GroupManager {
     private static final String TAG = "GroupManager";
     static final String TOPIC_PREFIX = "triger-group-";
     static final String MSG_TYPE = "group_msg";
+    static final String FILE_OFFER_TYPE = "group_file_offer";
+    static final String FILE_REQUEST_TYPE = "file_request";
     static final int MSG_VERSION = 1;
     static final String ANNOUNCE_PREFIX = "GROUP_ANNOUNCE:";
+    static final String GROUP_FILE_REQ_PREFIX = "GROUP_FILE_REQ:";
+    static final String GROUP_FILE_REQ_ERR_PREFIX = "GROUP_FILE_REQ_ERR:";
+
+    public static final int FILE_ERROR_OFFLINE = 1;
+    public static final int FILE_ERROR_FAILED = 2;
+    private static final long DOWNLOAD_TIMEOUT_MS = 60_000L;
 
     private static final long SUBSCRIBE_TIMEOUT_MS = 20_000L;
     private static final int SUBSCRIBE_ATTEMPTS = 3;
@@ -44,6 +53,13 @@ public class GroupManager {
 
     public interface GroupDiscoveryListener {
         void onGroupDiscovered(Group group);
+    }
+
+    public interface GroupFileListener {
+        void onFileOffer(String groupId, ChatDatabase.GroupMessage message);
+        void onFileProgress(String groupId, String msgId, long bytesDone, long totalBytes);
+        void onFileDownloaded(String groupId, String msgId, String filePath);
+        void onFileError(String groupId, String msgId, int errorCode);
     }
 
     private static volatile GroupManager instance;
@@ -59,13 +75,33 @@ public class GroupManager {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Map<String, TopicSubscription> subscriptions = new ConcurrentHashMap<>();
     private final Map<String, AtomicBoolean> loopsRunning = new ConcurrentHashMap<>();
+    private final java.util.Set<String> downloadsInProgress =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile GroupMessageListener listener;
     private volatile GroupDiscoveryListener discoveryListener;
+    private volatile GroupFileListener fileListener;
 
     private GroupManager(Context context) {
         this.appContext = context.getApplicationContext();
         this.db = ChatDatabase.getInstance(appContext);
         this.irohNode = IrohNode.getInstance();
+        this.irohNode.setGroupFileTransferListener(new IrohNode.GroupFileTransferListener() {
+            @Override
+            public void onProgress(String groupId, String msgId, long bytesDone, long totalBytes) {
+                notifyFileProgress(groupId, msgId, bytesDone, totalBytes);
+            }
+
+            @Override
+            public void onFileReceived(String groupId, String fromEndpointId,
+                                       String filePath, FileTransferManager.FileHeader meta) {
+                onGroupFileReceived(groupId, filePath, meta);
+            }
+
+            @Override
+            public void onError(String groupId, String msgId, String error) {
+                onGroupFileError(groupId, msgId, error);
+            }
+        });
     }
 
     public static GroupManager getInstance(Context context) {
@@ -85,6 +121,10 @@ public class GroupManager {
 
     public void setDiscoveryListener(GroupDiscoveryListener discoveryListener) {
         this.discoveryListener = discoveryListener;
+    }
+
+    public void setFileListener(GroupFileListener fileListener) {
+        this.fileListener = fileListener;
     }
 
     /** Создаёт группу, сохраняет в БД, подписывается на топик и анонсирует в радар. */
@@ -154,6 +194,190 @@ public class GroupManager {
         final String topicId = group.topicId;
         ioExec.submit(() -> broadcast(topicId, json));
         return rowId;
+    }
+
+    /**
+     * Публикует предложение файла в группе. Сам файл не отправляется:
+     * получатели скачивают его напрямую у отправителя по запросу.
+     */
+    public long sendFileOffer(String groupId, File file) {
+        if (groupId == null || groupId.isEmpty() || file == null || !file.isFile()) {
+            return -1L;
+        }
+        Group group = db.getGroupById(groupId);
+        if (group == null) {
+            Log.w(TAG, "sendFileOffer: unknown group " + groupId);
+            return -1L;
+        }
+        FileTransferManager.FileTransferState state =
+                FileTransferManager.prepareOutgoing(file, groupId);
+        if (state.status == FileTransferManager.Status.FAILED) {
+            return -1L;
+        }
+        String senderId = selfEndpointId();
+        long ts = System.currentTimeMillis();
+        String name = state.name.isEmpty() ? file.getName() : state.name;
+        String mime = guessMime(file);
+        String dedup = "gfile:" + state.msgId;
+        long rowId = db.saveGroupFileMessage(groupId, senderId, name, ts,
+                ChatDatabase.STATUS_DELIVERED, dedup, file.getAbsolutePath(),
+                state.size, mime, state.msgId);
+        if (rowId < 0) {
+            return -1L;
+        }
+        final String json = buildFileOfferJson(groupId, state.msgId, senderId,
+                name, state.size, mime, state.sha256);
+        final String topicId = group.topicId;
+        ioExec.submit(() -> broadcast(topicId, json));
+        return rowId;
+    }
+
+    /** Запрашивает файл у отправителя и принимает его через group-listener. */
+    public void downloadFile(String groupId, String msgId, String senderId) {
+        if (groupId == null || groupId.isEmpty()
+                || msgId == null || msgId.isEmpty()
+                || senderId == null || senderId.isEmpty()) {
+            return;
+        }
+        ChatDatabase.GroupMessage msg = db.getGroupMessageByFileMsgId(groupId, msgId);
+        if (msg == null) {
+            notifyFileError(groupId, msgId, FILE_ERROR_FAILED);
+            return;
+        }
+        if (msg.filePath != null && !msg.filePath.isEmpty()
+                && new File(msg.filePath).isFile()) {
+            notifyFileDownloaded(groupId, msgId, msg.filePath);
+            return;
+        }
+        final String gid = groupId;
+        final String mid = msgId;
+        final String sid = senderId.trim();
+        if (!downloadsInProgress.add(mid)) {
+            return;
+        }
+        notifyFileProgress(gid, mid, 0L, msg.fileSize);
+        irohNode.connectToPeer(sid, new IrohNode.ConnectCallback() {
+            @Override
+            public void onSuccess(String endpointId) {
+                ioExec.submit(() -> sendFileRequest(gid, mid, sid));
+            }
+
+            @Override
+            public void onError(String endpointId, String message) {
+                downloadsInProgress.remove(mid);
+                notifyFileError(gid, mid, FILE_ERROR_OFFLINE);
+            }
+        });
+    }
+
+    private void sendFileRequest(String groupId, String msgId, String senderId) {
+        final String json = buildFileRequestJson(msgId, groupId);
+        irohNode.sendMessage(senderId, GROUP_FILE_REQ_PREFIX + json,
+                new IrohNode.SendCallback() {
+                    @Override
+                    public void onSent(String endpointId) {
+                        mainHandler.postDelayed(() -> {
+                            if (downloadsInProgress.remove(msgId)) {
+                                notifyFileError(groupId, msgId, FILE_ERROR_FAILED);
+                            }
+                        }, DOWNLOAD_TIMEOUT_MS);
+                    }
+
+                    @Override
+                    public void onError(String endpointId, String message) {
+                        downloadsInProgress.remove(msgId);
+                        notifyFileError(groupId, msgId, FILE_ERROR_OFFLINE);
+                    }
+                });
+    }
+
+    /** Вызывается из IrohMessageRouter при получении GROUP_FILE_REQ. */
+    public void handleFileRequest(String from, String payload) {
+        ParsedFileRequest req = parseFileRequest(payload);
+        if (req == null) {
+            return;
+        }
+        ChatDatabase.GroupMessage msg =
+                db.getGroupMessageByFileMsgId(req.groupId, req.msgId);
+        if (msg == null || !msg.isFile()) {
+            sendFileRequestError(from, req.groupId, req.msgId, "unknown");
+            return;
+        }
+        String self = selfEndpointId();
+        boolean owner = ChatDatabase.SENDER_SELF.equals(msg.senderId)
+                || (!self.isEmpty() && self.equals(msg.senderId));
+        if (!owner) {
+            sendFileRequestError(from, req.groupId, req.msgId, "not owner");
+            return;
+        }
+        File file = (msg.filePath == null || msg.filePath.isEmpty())
+                ? null : new File(msg.filePath);
+        if (file == null || !file.isFile()) {
+            sendFileRequestError(from, req.groupId, req.msgId, "missing");
+            return;
+        }
+        irohNode.sendFileToPeer(from, file, req.msgId, req.groupId, null);
+    }
+
+    /** Вызывается из IrohMessageRouter при ошибке запроса файла. */
+    public void handleFileRequestError(String from, String payload) {
+        ParsedFileRequest req = parseFileRequestError(payload);
+        if (req == null) {
+            return;
+        }
+        downloadsInProgress.remove(req.msgId);
+        notifyFileError(req.groupId, req.msgId, FILE_ERROR_FAILED);
+    }
+
+    private void sendFileRequestError(String to, String groupId, String msgId, String reason) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("type", FILE_REQUEST_TYPE);
+            o.put("v", MSG_VERSION);
+            o.put("msgId", msgId);
+            o.put("groupId", groupId);
+            o.put("error", reason == null ? "failed" : reason);
+            irohNode.sendMessage(to, GROUP_FILE_REQ_ERR_PREFIX + o);
+        } catch (Throwable t) {
+            Log.w(TAG, "sendFileRequestError failed", t);
+        }
+    }
+
+    private void onGroupFileReceived(String groupId, String filePath,
+                                     FileTransferManager.FileHeader header) {
+        if (header == null || groupId == null || groupId.isEmpty()) {
+            return;
+        }
+        db.updateGroupFileLocalPath(groupId, header.msgId, filePath);
+        downloadsInProgress.remove(header.msgId);
+        notifyFileDownloaded(groupId, header.msgId, filePath);
+    }
+
+    private void onGroupFileError(String groupId, String msgId, String error) {
+        downloadsInProgress.remove(msgId);
+        notifyFileError(groupId, msgId, FILE_ERROR_FAILED);
+    }
+
+    private void notifyFileProgress(String groupId, String msgId,
+                                    long bytesDone, long totalBytes) {
+        GroupFileListener l = fileListener;
+        if (l != null) {
+            mainHandler.post(() -> l.onFileProgress(groupId, msgId, bytesDone, totalBytes));
+        }
+    }
+
+    private void notifyFileDownloaded(String groupId, String msgId, String filePath) {
+        GroupFileListener l = fileListener;
+        if (l != null) {
+            mainHandler.post(() -> l.onFileDownloaded(groupId, msgId, filePath));
+        }
+    }
+
+    private void notifyFileError(String groupId, String msgId, int errorCode) {
+        GroupFileListener l = fileListener;
+        if (l != null) {
+            mainHandler.post(() -> l.onFileError(groupId, msgId, errorCode));
+        }
     }
 
     public void shutdown() {
@@ -286,6 +510,10 @@ public class GroupManager {
     private void handleIncomingPayload(String expectedGroupId, String topicId, String payload) {
         ParsedMessage msg = parseGroupMessage(payload);
         if (msg == null) {
+            // Новый тип: предложение файла (метаданные, без автозагрузки).
+            if (tryHandleFileOffer(expectedGroupId, payload)) {
+                return;
+            }
             // поддержка плоского формата: GROUP_MSG:{groupId}:{senderId}:{text}
             msg = parseFlatGroupMessage(payload);
         }
@@ -325,6 +553,56 @@ public class GroupManager {
             } catch (Throwable ignored) {}
             NotificationHelper.showGroupMessageNotification(appContext, gid, groupName, msg.text);
         }
+    }
+
+    /** true — payload распознан как file offer (даже если отклонён/дубликат). */
+    private boolean tryHandleFileOffer(String expectedGroupId, String payload) {
+        ParsedFileOffer offer = parseFileOffer(payload);
+        if (offer == null) {
+            return false;
+        }
+        if (!expectedGroupId.equals(offer.groupId)) {
+            Log.w(TAG, "File offer group mismatch: expected=" + expectedGroupId
+                    + " got=" + offer.groupId);
+            return true;
+        }
+        String self = selfEndpointId();
+        if (!self.isEmpty() && self.equals(offer.senderId)) {
+            return true; // своё предложение
+        }
+        String dedup = "gfile:" + offer.msgId;
+        long rowId = db.saveGroupFileMessage(offer.groupId, offer.senderId, offer.name,
+                System.currentTimeMillis(), ChatDatabase.STATUS_DELIVERED, dedup,
+                "", offer.size, offer.mime, offer.msgId);
+        if (rowId < 0) {
+            return true; // дубликат
+        }
+        final ChatDatabase.GroupMessage stored =
+                db.getGroupMessageByFileMsgId(offer.groupId, offer.msgId);
+        if (stored == null) {
+            return true;
+        }
+        final String gid = offer.groupId;
+        GroupMessageListener l = listener;
+        if (l != null) {
+            mainHandler.post(() -> l.onGroupMessage(gid, stored));
+        }
+        GroupFileListener fl = fileListener;
+        if (fl != null) {
+            mainHandler.post(() -> fl.onFileOffer(gid, stored));
+        }
+        if (!GroupChatActivity.isActiveFor(gid)) {
+            UnreadCounter.getInstance(appContext).increment(GroupChatActivity.groupKey(gid));
+            String groupName = gid;
+            try {
+                Group g = db.getGroupById(gid);
+                if (g != null && g.name != null && !g.name.trim().isEmpty()) {
+                    groupName = g.name.trim();
+                }
+            } catch (Throwable ignored) {}
+            NotificationHelper.showGroupMessageNotification(appContext, gid, groupName, offer.name);
+        }
+        return true;
     }
 
     private void broadcast(String topicId, String json) {
@@ -393,6 +671,98 @@ public class GroupManager {
             // fallback to flat
             return "GROUP_MSG:" + safe(groupId) + ":" + safe(senderId) + ":" + safe(text);
         }
+    }
+
+    static String buildFileOfferJson(String groupId, String msgId, String senderId,
+                                     String name, long size, String mime, String sha256) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("type", FILE_OFFER_TYPE);
+            o.put("v", MSG_VERSION);
+            o.put("groupId", safe(groupId));
+            o.put("msgId", safe(msgId));
+            o.put("senderId", safe(senderId));
+            o.put("name", safe(name));
+            o.put("size", Math.max(0L, size));
+            o.put("mime", safe(mime));
+            o.put("sha256", safe(sha256));
+            return o.toString();
+        } catch (Throwable t) {
+            return "{}";
+        }
+    }
+
+    static ParsedFileOffer parseFileOffer(String payload) {
+        if (payload == null) return null;
+        String p = payload.trim();
+        if (!p.startsWith("{")) return null;
+        try {
+            JSONObject o = new JSONObject(p);
+            if (!FILE_OFFER_TYPE.equals(o.optString("type", ""))) return null;
+            String groupId = o.optString("groupId", "").trim();
+            String msgId = o.optString("msgId", "").trim();
+            String senderId = o.optString("senderId", "").trim();
+            String name = o.optString("name", "").trim();
+            long size = o.optLong("size", -1L);
+            String mime = o.optString("mime", "");
+            String sha256 = o.optString("sha256", "").trim();
+            if (groupId.isEmpty() || msgId.isEmpty() || senderId.isEmpty()
+                    || name.isEmpty()) {
+                return null;
+            }
+            if (size <= 0L || size > FileMessage.MAX_FILE_BYTES) return null;
+            if (sha256.isEmpty()) return null;
+            return new ParsedFileOffer(groupId, msgId, senderId, name, size, mime, sha256);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static String buildFileRequestJson(String msgId, String groupId) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("type", FILE_REQUEST_TYPE);
+            o.put("v", MSG_VERSION);
+            o.put("msgId", safe(msgId));
+            o.put("groupId", safe(groupId));
+            return o.toString();
+        } catch (Throwable t) {
+            return "{}";
+        }
+    }
+
+    static ParsedFileRequest parseFileRequest(String payload) {
+        if (payload == null) return null;
+        String p = payload.trim();
+        if (!p.startsWith("{")) return null;
+        try {
+            JSONObject o = new JSONObject(p);
+            if (!FILE_REQUEST_TYPE.equals(o.optString("type", ""))) return null;
+            String msgId = o.optString("msgId", "").trim();
+            String groupId = o.optString("groupId", "").trim();
+            if (msgId.isEmpty() || groupId.isEmpty()) return null;
+            return new ParsedFileRequest(groupId, msgId);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static ParsedFileRequest parseFileRequestError(String payload) {
+        return parseFileRequest(payload);
+    }
+
+    static String guessMime(File file) {
+        if (file == null) return "application/octet-stream";
+        String name = file.getName().toLowerCase(java.util.Locale.US);
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".gif")) return "image/gif";
+        if (name.endsWith(".webp")) return "image/webp";
+        if (name.endsWith(".pdf")) return "application/pdf";
+        if (name.endsWith(".txt")) return "text/plain";
+        if (name.endsWith(".mp4")) return "video/mp4";
+        if (name.endsWith(".mp3")) return "audio/mpeg";
+        return "application/octet-stream";
     }
 
     static ParsedMessage parseGroupMessage(String payload) {
@@ -496,6 +866,37 @@ public class GroupManager {
             this.senderId = senderId;
             this.text = text;
             this.timestamp = timestamp;
+        }
+    }
+
+    static final class ParsedFileOffer {
+        final String groupId;
+        final String msgId;
+        final String senderId;
+        final String name;
+        final long size;
+        final String mime;
+        final String sha256;
+
+        ParsedFileOffer(String groupId, String msgId, String senderId, String name,
+                        long size, String mime, String sha256) {
+            this.groupId = groupId;
+            this.msgId = msgId;
+            this.senderId = senderId;
+            this.name = name;
+            this.size = size;
+            this.mime = mime;
+            this.sha256 = sha256;
+        }
+    }
+
+    static final class ParsedFileRequest {
+        final String groupId;
+        final String msgId;
+
+        ParsedFileRequest(String groupId, String msgId) {
+            this.groupId = groupId;
+            this.msgId = msgId;
         }
     }
 }

@@ -125,5 +125,65 @@ public class GroupManagerTest {
         assertNull(GroupManager.groupForDiscovery(null, "id", "N", "", 1L));
         assertNull(GroupManager.groupForDiscovery(null, null, "N", "t", 1L));
     }
+
+    @Test
+    public void fileOffer_buildAndParse_roundTrip() {
+        String sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        String json = GroupManager.buildFileOfferJson(
+                "g1", "msg-1", "peerA", "photo.png", 4096L, "image/png", sha);
+        assertTrue(json.contains("\"type\":\"group_file_offer\""));
+        assertTrue(json.contains("\"groupId\":\"g1\""));
+
+        GroupManager.ParsedFileOffer offer = GroupManager.parseFileOffer(json);
+        assertNotNull(offer);
+        assertEquals("g1", offer.groupId);
+        assertEquals("msg-1", offer.msgId);
+        assertEquals("peerA", offer.senderId);
+        assertEquals("photo.png", offer.name);
+        assertEquals(4096L, offer.size);
+        assertEquals("image/png", offer.mime);
+        assertEquals(sha, offer.sha256);
+    }
+
+    @Test
+    public void parseFileOffer_rejectsInvalid() {
+        String sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        assertNull(GroupManager.parseFileOffer(null));
+        assertNull(GroupManager.parseFileOffer("not json"));
+        assertNull(GroupManager.parseFileOffer(
+                "{\"type\":\"group_msg\",\"groupId\":\"g\",\"msgId\":\"m\",\"senderId\":\"s\",\"name\":\"n\",\"size\":1,\"sha256\":\"" + sha + "\"}"));
+        assertNull(GroupManager.parseFileOffer(
+                "{\"type\":\"group_file_offer\",\"groupId\":\"\",\"msgId\":\"m\",\"senderId\":\"s\",\"name\":\"n\",\"size\":1,\"sha256\":\"" + sha + "\"}"));
+        assertNull(GroupManager.parseFileOffer(
+                "{\"type\":\"group_file_offer\",\"groupId\":\"g\",\"msgId\":\"m\",\"senderId\":\"s\",\"name\":\"n\",\"size\":0,\"sha256\":\"" + sha + "\"}"));
+        assertNull(GroupManager.parseFileOffer(
+                "{\"type\":\"group_file_offer\",\"groupId\":\"g\",\"msgId\":\"m\",\"senderId\":\"s\",\"name\":\"n\",\"size\":1,\"sha256\":\"\"}"));
+        assertNull(GroupManager.parseFileOffer(
+                "{\"type\":\"group_file_offer\",\"groupId\":\"g\",\"msgId\":\"m\",\"senderId\":\"s\",\"name\":\"n\",\"size\":"
+                        + (FileMessage.MAX_FILE_BYTES + 1L) + ",\"sha256\":\"" + sha + "\"}"));
+    }
+
+    @Test
+    public void fileRequest_buildAndParse_roundTrip() {
+        String json = GroupManager.buildFileRequestJson("msg-42", "group-7");
+        assertTrue(json.contains("\"type\":\"file_request\""));
+
+        GroupManager.ParsedFileRequest req = GroupManager.parseFileRequest(json);
+        assertNotNull(req);
+        assertEquals("msg-42", req.msgId);
+        assertEquals("group-7", req.groupId);
+    }
+
+    @Test
+    public void parseFileRequest_rejectsInvalid() {
+        assertNull(GroupManager.parseFileRequest(null));
+        assertNull(GroupManager.parseFileRequest("not json"));
+        assertNull(GroupManager.parseFileRequest(
+                "{\"type\":\"group_file_offer\",\"msgId\":\"m\",\"groupId\":\"g\"}"));
+        assertNull(GroupManager.parseFileRequest(
+                "{\"type\":\"file_request\",\"msgId\":\"\",\"groupId\":\"g\"}"));
+        assertNull(GroupManager.parseFileRequest(
+                "{\"type\":\"file_request\",\"msgId\":\"m\",\"groupId\":\"\"}"));
+    }
 }
 

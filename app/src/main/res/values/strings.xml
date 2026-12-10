@@ -47,6 +47,16 @@
     <string name="group_leave_confirm">Leave this group? Local messages will be removed.</string>
     <string name="group_notification_title">New message in %1$s</string>
     <string name="group_unread_format">%1$d unread</string>
+    <string name="group_attach_file">Attach file</string>
+    <string name="group_file_download">Download</string>
+    <string name="group_file_downloading">Downloading…</string>
+    <string name="group_file_downloaded">Downloaded</string>
+    <string name="group_file_sender_offline">Sender is offline</string>
+    <string name="group_file_too_large">File is too large (max 10 MB)</string>
+    <string name="group_file_sent">Sent</string>
+    <string name="group_file_open">Open</string>
+    <string name="group_file_error">Failed to download file</string>
+    <string name="group_file">File</string>
     <string name="group_no_groups">No groups yet</string>
     <string name="group_no_groups_hint">Create a group or join a discovered one</string>
     <string name="group_discovered">Discovered</string>
