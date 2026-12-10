@@ -104,20 +104,9 @@
         <item name="cornerSize">16dp</item>
     </style>
 
-    <style name="ShapeAppearance.Triger.Button" parent="">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">16dp</item>
-    </style>
-
     <style name="ShapeAppearance.Triger.Hero" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">24dp</item>
-    </style>
-
-    <style name="TextAppearance.Triger.Tab" parent="TextAppearance.MaterialComponents.Button">
-        <item name="android:textSize">13sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textAllCaps">false</item>
     </style>
 
     <style name="Triger.BottomSheetDialog" parent="Theme.MaterialComponents.BottomSheetDialog">

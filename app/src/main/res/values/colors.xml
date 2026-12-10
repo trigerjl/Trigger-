@@ -4,7 +4,6 @@
     <color name="accent_purple">#8B5CF6</color>
     <color name="accent_blue">#3B82F6</color>
     <color name="accent_orange">#F97316</color>
-    <color name="accent_pink">#EC4899</color>
     <color name="accent_cyan">#06B6D4</color>
     <color name="purple_dark">#7C3AED</color>
     <color name="blue_dark">#2563EB</color>
@@ -35,7 +34,6 @@
     <color name="pin_strength_track">#33FFFFFF</color>
 
     <!-- Elements on gradient surfaces -->
-    <color name="on_gradient_button_bg">#26FFFFFF</color>
     <color name="on_gradient_button_stroke">#66FFFFFF</color>
     <color name="on_gradient_address_bg">#1FFFFFFF</color>
     <color name="on_gradient_ripple">#33FFFFFF</color>
@@ -43,15 +41,4 @@
     <!-- Gradients -->
     <color name="gradient_start">#8B5CF6</color>
     <color name="gradient_end">#3B82F6</color>
-    <color name="gradient_start_soft">#A78BFA</color>
-    <color name="gradient_end_soft">#60A5FA</color>
-
-    <!-- Legacy aliases (kept for compatibility) -->
-    <color name="colorPrimary">#8B5CF6</color>
-    <color name="colorPrimaryDark">#7C3AED</color>
-    <color name="colorAccent">#3B82F6</color>
-    <color name="colorBackground">#F8F9FA</color>
-    <color name="colorTextPrimary">#1A1A1A</color>
-    <color name="colorTextSecondary">#6B7280</color>
-    <color name="colorCardBackground">#FFFFFF</color>
 </resources>
