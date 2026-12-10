@@ -33,6 +33,39 @@ public final class NotificationHelper {
         showMessageNotification(context, null, peerName, messageText);
     }
 
+    public static void showGroupMessageNotification(Context context, String groupId,
+                                                    String groupName, String messageText) {
+        if (context == null) return;
+        Context appContext = context.getApplicationContext();
+        createChannels(appContext);
+        String name = TextUtils.isEmpty(groupName)
+                ? appContext.getString(R.string.groups_title) : groupName;
+        String text = messageText == null ? "" : messageText;
+        boolean dnd = SettingsActivity.isDndEnabled(appContext);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                appContext, dnd ? CHANNEL_MESSAGES_SILENT : CHANNEL_MESSAGES)
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle(appContext.getString(R.string.group_notification_title, name))
+                .setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(dnd ? NotificationCompat.PRIORITY_LOW : NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setAutoCancel(true)
+                .setContentIntent(openGroupIntent(appContext, groupId, name));
+        applyDnd(builder, dnd);
+        notifySafely(appContext, messageId("group_" + (groupId == null ? "" : groupId)), builder.build());
+    }
+
+    private static PendingIntent openGroupIntent(Context context, String groupId, String groupName) {
+        Intent intent = new Intent(context, GroupChatActivity.class);
+        intent.putExtra(GroupChatActivity.EXTRA_GROUP_ID, groupId);
+        intent.putExtra(GroupChatActivity.EXTRA_GROUP_NAME, groupName);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int requestCode = ("group_" + (groupId == null ? "" : groupId)).hashCode();
+        return PendingIntent.getActivity(context, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     public static void showMessageNotification(Context context, String peerId,
                                                String peerName, String messageText) {
         if (context == null) {

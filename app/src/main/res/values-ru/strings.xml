@@ -349,10 +349,17 @@
     <string name="profile_tab_my_chats">Мои чаты</string>
     <string name="profile_tab_online">В сети</string>
     <string name="groups_tab">Группы</string>
+    <string name="groups_title">Группы</string>
     <string name="create_group">Создать группу</string>
     <string name="group_name_hint">Название группы</string>
     <string name="join_group">Вступить</string>
     <string name="group_messages_empty">Пока нет сообщений. Скажите привет!</string>
+    <string name="group_members">Участники</string>
+    <string name="group_no_members">Пока нет известных участников</string>
+    <string name="group_leave">Выйти из группы</string>
+    <string name="group_leave_confirm">Выйти из группы? Локальные сообщения будут удалены.</string>
+    <string name="group_notification_title">Новое сообщение в группе %1$s</string>
+    <string name="group_unread_format">%1$d непрочит.</string>
     <string name="group_no_groups">Групп пока нет</string>
     <string name="group_no_groups_hint">Создайте группу или вступите в найденную</string>
     <string name="group_discovered">Найдена</string>

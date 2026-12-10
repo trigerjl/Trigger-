@@ -168,6 +168,18 @@ public class GroupManager {
         ioExec.shutdownNow();
     }
 
+    /** Отписка от одной группы (без остановки всего менеджера). */
+    public void shutdown(String groupId) {
+        if (groupId == null || groupId.isEmpty()) return;
+        Group g = null;
+        try { g = db.getGroupById(groupId); } catch (Throwable ignored) {}
+        String topicId = g != null ? g.topicId : (TOPIC_PREFIX + groupId);
+        AtomicBoolean running = loopsRunning.remove(topicId);
+        if (running != null) running.set(false);
+        TopicSubscription sub = subscriptions.remove(topicId);
+        if (sub != null) safeClose(sub);
+    }
+
     /** Обработка GROUP_ANNOUNCE из глобального радара (вызывается из IrohNode). */
     public void handleGroupAnnounce(String payload) {
         Group discovered = parseGroupAnnounce(payload);
@@ -301,6 +313,17 @@ public class GroupManager {
         GroupMessageListener l = listener;
         if (l != null) {
             mainHandler.post(() -> l.onGroupMessage(gid, stored));
+        }
+        if (!GroupChatActivity.isActiveFor(gid)) {
+            UnreadCounter.getInstance(appContext).increment(GroupChatActivity.groupKey(gid));
+            String groupName = gid;
+            try {
+                Group g = db.getGroupById(gid);
+                if (g != null && g.name != null && !g.name.trim().isEmpty()) {
+                    groupName = g.name.trim();
+                }
+            } catch (Throwable ignored) {}
+            NotificationHelper.showGroupMessageNotification(appContext, gid, groupName, msg.text);
         }
     }
 

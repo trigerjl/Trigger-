@@ -779,6 +779,36 @@ public final class ChatDatabase extends SQLiteOpenHelper {
                 COL_ID + " = ?", new String[]{groupId});
     }
 
+    public void deleteGroup(String groupId) {
+        if (groupId == null || groupId.isEmpty()) {
+            return;
+        }
+        SQLiteDatabase db = getWritableDatabase();
+        db.delete(TABLE_GROUP_MESSAGES, COL_GROUP_ID + " = ?", new String[]{groupId});
+        db.delete(TABLE_GROUPS, COL_ID + " = ?", new String[]{groupId});
+    }
+
+    @NonNull
+    public List<String> getGroupMemberIds(String groupId) {
+        List<String> result = new ArrayList<>();
+        if (groupId == null || groupId.isEmpty()) {
+            return result;
+        }
+        try (Cursor c = getReadableDatabase().query(true, TABLE_GROUP_MESSAGES,
+                new String[]{COL_SENDER_ID},
+                COL_GROUP_ID + " = ?", new String[]{groupId},
+                null, null, COL_SENDER_ID + " ASC", null)) {
+            while (c.moveToNext()) {
+                String sid = c.getString(c.getColumnIndexOrThrow(COL_SENDER_ID));
+                if (sid != null && !sid.trim().isEmpty()) {
+                    result.add(sid.trim());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return result;
+    }
+
 
     @NonNull
     private static Group rowToGroup(Cursor c) {

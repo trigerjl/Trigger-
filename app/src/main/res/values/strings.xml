@@ -36,10 +36,17 @@
     <string name="nav_profile">Profile</string>
     <string name="nav_chats">Chats</string>
     <string name="groups_tab">Groups</string>
+    <string name="groups_title">Groups</string>
     <string name="create_group">Create group</string>
     <string name="group_name_hint">Group name</string>
     <string name="join_group">Join</string>
     <string name="group_messages_empty">No messages yet. Say hello!</string>
+    <string name="group_members">Members</string>
+    <string name="group_no_members">No known members yet</string>
+    <string name="group_leave">Leave group</string>
+    <string name="group_leave_confirm">Leave this group? Local messages will be removed.</string>
+    <string name="group_notification_title">New message in %1$s</string>
+    <string name="group_unread_format">%1$d unread</string>
     <string name="group_no_groups">No groups yet</string>
     <string name="group_no_groups_hint">Create a group or join a discovered one</string>
     <string name="group_discovered">Discovered</string>

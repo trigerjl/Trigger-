@@ -7,7 +7,12 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AlertDialog;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -25,6 +30,12 @@ public class GroupChatActivity extends AppCompatActivity {
 
     public static final String EXTRA_GROUP_ID = "group_id";
     public static final String EXTRA_GROUP_NAME = "group_name";
+
+    private static volatile String activeGroupId = "";
+
+    public static boolean isActiveFor(String groupId) {
+        return groupId != null && groupId.equals(activeGroupId);
+    }
 
     private String groupId = "";
     private ChatDatabase chatDb;
@@ -67,6 +78,8 @@ public class GroupChatActivity extends AppCompatActivity {
         TextView title = findViewById(R.id.tv_group_title);
         title.setText(name);
         findViewById(R.id.btn_group_back).setOnClickListener(v -> finish());
+        ImageButton btnMembers = findViewById(R.id.btn_group_members);
+        if (btnMembers != null) btnMembers.setOnClickListener(v -> showMembersDialog());
 
         rv = findViewById(R.id.rv_group_messages);
         emptyView = findViewById(R.id.tv_group_empty);
@@ -95,9 +108,70 @@ public class GroupChatActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        activeGroupId = groupId;
+        UnreadCounter.getInstance(this).clear(groupKey(groupId));
+    }
+
+    @Override
+    protected void onPause() {
+        if (groupId.equals(activeGroupId)) activeGroupId = "";
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        if (groupId.equals(activeGroupId)) activeGroupId = "";
         super.onDestroy();
         groupManager.setListener(null);
+    }
+
+    static String groupKey(String groupId) {
+        return "group:" + (groupId == null ? "" : groupId);
+    }
+
+    private void showMembersDialog() {
+        if (chatDb == null) return;
+        List<String> members = chatDb.getGroupMemberIds(groupId);
+        String self = "";
+        try { self = IrohNode.getInstance().getEndpointId(); } catch (Throwable ignored) {}
+        if (self == null) self = "";
+        self = self.trim();
+        boolean hasSelf = false;
+        List<String> display = new ArrayList<>();
+        for (String m : members) {
+            if (m == null || m.trim().isEmpty()) continue;
+            String t = m.trim();
+            if (ChatDatabase.SENDER_SELF.equals(t) || (!self.isEmpty() && t.equals(self))) {
+                if (!hasSelf) {
+                    display.add(getString(R.string.group_member_you) + (self.isEmpty() ? "" : " (" + shortId(self) + ")"));
+                    hasSelf = true;
+                }
+            } else {
+                display.add(shortId(t));
+            }
+        }
+        if (!hasSelf) {
+            display.add(0, getString(R.string.group_member_you) + (self.isEmpty() ? "" : " (" + shortId(self) + ")"));
+        }
+        String title = getString(R.string.group_members) + " (" + display.size() + ")";
+        if (display.isEmpty()) {
+            Toast.makeText(this, R.string.group_no_members, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CharSequence[] items = display.toArray(new CharSequence[0]);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setItems(items, null)
+                .setPositiveButton(R.string.action_close, null)
+                .show();
+    }
+
+    private static String shortId(String id) {
+        if (id == null) return "";
+        String t = id.trim();
+        return t.length() <= 12 ? t : t.substring(0, 6) + "…" + t.substring(t.length() - 4);
     }
 
     private void loadHistory() {

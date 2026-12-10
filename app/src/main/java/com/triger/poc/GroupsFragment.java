@@ -74,7 +74,7 @@ public class GroupsFragment extends Fragment {
         emptyState = view.findViewById(R.id.empty_groups);
         discoveredHeader = view.findViewById(R.id.tv_groups_discovered_header);
 
-        groupsAdapter = new GroupAdapter(false, this::openGroup, null);
+        groupsAdapter = new GroupAdapter(false, this::openGroup, null, this::showGroupMenu);
         discoveredAdapter = new GroupAdapter(true, null, this::joinGroup);
 
         rvGroups.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -220,10 +220,47 @@ public class GroupsFragment extends Fragment {
         // подписка при входе (идемпотентно), только если уже вступили/создали
         markJoined(g.id);
         groupManager.subscribeGroup(g);
+        UnreadCounter.getInstance(requireContext()).clear(GroupChatActivity.groupKey(g.id));
         Intent i = new Intent(requireContext(), GroupChatActivity.class);
         i.putExtra(GroupChatActivity.EXTRA_GROUP_ID, g.id);
         i.putExtra(GroupChatActivity.EXTRA_GROUP_NAME, g.name);
         startActivity(i);
+    }
+
+    private void showGroupMenu(Group g) {
+        if (g == null || !isAdded()) return;
+        CharSequence[] items = new CharSequence[]{getString(R.string.group_leave)};
+        new AlertDialog.Builder(requireContext())
+                .setTitle(g.name == null || g.name.isEmpty() ? getString(R.string.groups_title) : g.name)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) confirmLeaveGroup(g);
+                })
+                .show();
+    }
+
+    private void confirmLeaveGroup(Group g) {
+        if (g == null || !isAdded()) return;
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.group_leave)
+                .setMessage(R.string.group_leave_confirm)
+                .setPositiveButton(R.string.group_leave, (d, w) -> leaveGroup(g))
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
+    private void leaveGroup(Group g) {
+        if (g == null || !isAdded()) return;
+        try { groupManager.shutdown(g.id); } catch (Throwable ignored) {}
+        try {
+            SharedPreferences sp = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            Set<String> set = new HashSet<>(sp.getStringSet(KEY_JOINED, new HashSet<>()));
+            set.remove(g.id);
+            sp.edit().putStringSet(KEY_JOINED, set).apply();
+        } catch (Throwable ignored) {}
+        try { chatDb.deleteGroup(g.id); } catch (Throwable ignored) {}
+        UnreadCounter.getInstance(requireContext()).clear(GroupChatActivity.groupKey(g.id));
+        discovered.remove(g.id);
+        refreshLists();
     }
 
     static final class GroupRow {
@@ -238,17 +275,24 @@ public class GroupsFragment extends Fragment {
     }
 
     interface OnGroupClick { void onClick(Group g); }
+    interface OnGroupLongClick { void onLongClick(Group g); }
 
     private static final class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.VH> {
         private final List<GroupRow> items = new ArrayList<>();
         private final boolean joinMode;
         private final OnGroupClick onClick;
         private final OnGroupClick onJoin;
+        private final OnGroupLongClick onLongClick;
 
         GroupAdapter(boolean joinMode, OnGroupClick onClick, OnGroupClick onJoin) {
+            this(joinMode, onClick, onJoin, null);
+        }
+
+        GroupAdapter(boolean joinMode, OnGroupClick onClick, OnGroupClick onJoin, OnGroupLongClick onLongClick) {
             this.joinMode = joinMode;
             this.onClick = onClick;
             this.onJoin = onJoin;
+            this.onLongClick = onLongClick;
         }
 
         void submit(List<GroupRow> rows) {
@@ -270,12 +314,27 @@ public class GroupsFragment extends Fragment {
             h.name.setText(row.group.name == null || row.group.name.isEmpty() ? row.group.id : row.group.name);
             h.last.setText(row.subtitle == null ? "" : row.subtitle);
             h.itemView.setOnClickListener(v -> { if (onClick != null) onClick.onClick(row.group); });
+            h.itemView.setOnLongClickListener(v -> {
+                if (onLongClick != null) { onLongClick.onLongClick(row.group); return true; }
+                return false;
+            });
             if (joinMode) {
                 h.btnJoin.setVisibility(View.VISIBLE);
                 h.btnJoin.setOnClickListener(v -> { if (onJoin != null) onJoin.onClick(row.group); });
             } else {
                 h.btnJoin.setVisibility(View.GONE);
                 h.btnJoin.setOnClickListener(null);
+            }
+            int unread = 0;
+            try {
+                unread = UnreadCounter.getInstance(h.itemView.getContext())
+                        .getUnread(GroupChatActivity.groupKey(row.group.id));
+            } catch (Throwable ignored) {}
+            if (!joinMode && unread > 0) {
+                h.unread.setVisibility(View.VISIBLE);
+                h.unread.setText(unread > 99 ? "99+" : String.valueOf(unread));
+            } else {
+                h.unread.setVisibility(View.GONE);
             }
         }
 
@@ -285,11 +344,13 @@ public class GroupsFragment extends Fragment {
         static final class VH extends RecyclerView.ViewHolder {
             final TextView name;
             final TextView last;
+            final TextView unread;
             final com.google.android.material.button.MaterialButton btnJoin;
             VH(@NonNull View itemView) {
                 super(itemView);
                 name = itemView.findViewById(R.id.tv_group_name);
                 last = itemView.findViewById(R.id.tv_group_last);
+                unread = itemView.findViewById(R.id.tv_group_unread);
                 btnJoin = itemView.findViewById(R.id.btn_join_group);
             }
         }
