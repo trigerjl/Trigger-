@@ -112,6 +112,22 @@ public class ProfileAndChatFragment extends Fragment {
         }
     };
 
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // GroupsFragment lives inside a ViewPager2 page container that may not exist yet during
+        // state restore (rotation/process death). Drop the auto-restored instance and re-attach
+        // after the pager lays out its pages.
+        if (savedInstanceState != null) {
+            Fragment restored = getChildFragmentManager().findFragmentById(R.id.groups_page_container);
+            if (restored != null) {
+                getChildFragmentManager().beginTransaction()
+                        .remove(restored)
+                        .commitNowAllowingStateLoss();
+            }
+        }
+    }
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -232,14 +248,12 @@ public class ProfileAndChatFragment extends Fragment {
         onlineRecycler.setAdapter(onlineAdapter);
 
         View pageGroups = inflater.inflate(R.layout.page_profile_groups, pagerChats, false);
-        // embed GroupsFragment into the groups page container
-        if (getChildFragmentManager().findFragmentById(R.id.groups_page_container) == null) {
-            getChildFragmentManager().beginTransaction()
-                    .replace(R.id.groups_page_container, new GroupsFragment())
-                    .commitNowAllowingStateLoss();
-        }
 
+        pagerChats.setOffscreenPageLimit(2);
         pagerChats.setAdapter(new ProfilePagerAdapter(pageMyChats, pageOnline, pageGroups));
+        // Attach GroupsFragment after pager laid out the page container (avoids "No view found"
+        // when the container lives inside a ViewPager2/RecyclerView page).
+        pagerChats.post(this::ensureGroupsFragment);
         if (tabChats != null) {
             tabMediator = new TabLayoutMediator(tabChats, pagerChats,
                     (tab, position) -> {
@@ -748,6 +762,25 @@ public class ProfileAndChatFragment extends Fragment {
         if (onlineAdapter != null) {
             onlineAdapter.notifyDataSetChanged();
         }
+    }
+
+    private void ensureGroupsFragment() {
+        if (!isAdded() || pagerChats == null) {
+            return;
+        }
+        // Container lives inside a ViewPager2 page; it only exists once the page is bound.
+        View container = pagerChats.findViewById(R.id.groups_page_container);
+        if (container == null) {
+            // Page not laid out yet; retry on next frame.
+            pagerChats.post(this::ensureGroupsFragment);
+            return;
+        }
+        if (getChildFragmentManager().findFragmentById(R.id.groups_page_container) != null) {
+            return;
+        }
+        getChildFragmentManager().beginTransaction()
+                .replace(R.id.groups_page_container, new GroupsFragment())
+                .commitNowAllowingStateLoss();
     }
 
     private void showDeleteChatDialog(String peerId) {
