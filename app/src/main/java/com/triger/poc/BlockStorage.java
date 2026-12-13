@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 
 public class BlockStorage {
     private static final String TAG = "BlockStorage";
+    private static final String MINING_TAG = "Mining";
     private static final String PREFS_NAME = "triger_blocks";
     private static final String KEY_LAST_HASH = "last_block_hash";
     private static final String KEY_LAST_INDEX = "last_block_index";
@@ -224,10 +225,12 @@ public class BlockStorage {
             String hash = obj.getString("hash");
             if (hasBlock(index)) {
                 Log.w(TAG, "Block with index " + index + " already exists, skipping");
+                Log.w(MINING_TAG, "Block save rejected: index " + index + " already exists");
                 return false;
             }
             if (hasBlockHash(hash)) {
                 Log.w(TAG, "Block with hash " + hash + " already exists, skipping");
+                Log.w(MINING_TAG, "Block save rejected: hash " + hash + " already exists");
                 return false;
             }
             int last = getLastBlockIndex();
@@ -236,16 +239,22 @@ public class BlockStorage {
                 if (!Tokenomics.canMintReward(getAllBlocks(), reward)) {
                     Log.w(TAG, "Block rejected: emission limit reached, index="
                             + index);
+                    Log.w(MINING_TAG, "Block save rejected: emission limit reached, index="
+                            + index);
                     return false;
                 }
             }
             if (isSpvMode()) {
                 JSONObject header = buildHeader(obj);
                 if (header == null || !spvStorage.saveHeader(header)) {
+                    Log.w(MINING_TAG, "Block save rejected: SPV header write failed, index="
+                            + index);
                     return false;
                 }
                 prefs.edit().remove(BLOCK_PREFIX + index).apply();
                 Tokenomics.updateCachedTotalSupply(context, getAllBlocks());
+                Log.d(MINING_TAG, "Block saved: " + hash + " at height " + index
+                        + ", chain height=" + getBlockCount());
                 return true;
             }
             SharedPreferences.Editor editor = prefs.edit()
@@ -256,9 +265,12 @@ public class BlockStorage {
             }
             editor.apply();
             Tokenomics.updateCachedTotalSupply(context, getAllBlocks());
+            Log.d(MINING_TAG, "Block saved: " + hash + " at height " + index
+                    + ", chain height=" + getBlockCount());
             return true;
         } catch (Exception e) {
             // некорректный JSON — игнорируем
+            Log.w(MINING_TAG, "Block save rejected: invalid block JSON", e);
             return false;
         }
     }

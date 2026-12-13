@@ -33,6 +33,7 @@ public class MiningFragment extends Fragment implements MainActivity.Listener {
     private static final String KEY_UPTIME_PAUSED_AT = "mining_uptime_paused_at";
     private static final String KEY_UPTIME_OFFLINE_TOTAL = "mining_uptime_offline_total";
     private static final int REQUEST_PHONE_STATE = 202;
+    private static final int AVG_REWARD_WINDOW_BLOCKS = 100;
 
     private TextView tvStatus;
     private View viewDot;
@@ -219,6 +220,7 @@ public class MiningFragment extends Fragment implements MainActivity.Listener {
 
     @Override
     public void onMiningStats(int count, String lastHash) {
+        Log.d("Mining", "UI stats updated: blocks=" + count + ", lastHash=" + lastHash);
         if (tvStatTotalBlocks != null) {
             tvStatTotalBlocks.setText(String.valueOf(count));
         }
@@ -262,18 +264,19 @@ public class MiningFragment extends Fragment implements MainActivity.Listener {
         refreshNetworkState();
         BlockStorage storage = new BlockStorage(requireContext());
 
-        // Средняя награда: сумма наград из TransactionHistory / количество наград
+        // Средняя награда по последним N блокам (награда определяется индексом блока).
         List<TransactionHistory.Transaction> txs =
                 TransactionHistory.getTransactions(requireContext());
-        double rewardSum = 0;
-        int rewardCount = 0;
-        for (TransactionHistory.Transaction tx : txs) {
-            if (TransactionHistory.TYPE_MINING_REWARD.equals(tx.type)) {
-                rewardSum += tx.amount;
-                rewardCount++;
+        int lastIndex = storage.getLastBlockIndex();
+        int window = Math.min(lastIndex + 1, AVG_REWARD_WINDOW_BLOCKS);
+        double avg = 0;
+        if (window > 0) {
+            double rewardSum = 0;
+            for (int i = lastIndex - window + 1; i <= lastIndex; i++) {
+                rewardSum += Tokenomics.getBlockReward(i);
             }
+            avg = rewardSum / window;
         }
-        double avg = rewardCount > 0 ? rewardSum / rewardCount : 0;
         tvStatAvgReward.setText(getString(R.string.amount_format,
                 String.format(Locale.getDefault(), "%.1f", avg)));
 

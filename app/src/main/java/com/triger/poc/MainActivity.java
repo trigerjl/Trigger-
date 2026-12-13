@@ -88,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
      */
     private static final long AUTO_DISCOVERY_INTERVAL_MS = 120000;
     private static final String TAG = "MainActivity";
+    private static final String MINING_TAG = "Mining";
     private static final String PREFS_NAME = SettingsActivity.PREFS_NAME;
     private static final String KEY_THEME = SettingsActivity.KEY_THEME;
     private static final String KEY_MINED_BLOCKS_BASELINE = "mined_blocks_baseline";
@@ -217,6 +218,8 @@ public class MainActivity extends AppCompatActivity {
                 BlockStorage storage = new BlockStorage(MainActivity.this);
                 syncMinedBlocksCount(storage);
                 lastBlockHash = storage.getLastBlockHash();
+                Log.d(MINING_TAG, "UI update after block: blocks=" + minedBlocksCount
+                        + ", height=" + storage.getBlockCount());
                 updateSyncIndicator();
                 pushMiningStats();
                 updateBalance();
@@ -1134,6 +1137,8 @@ public class MainActivity extends AppCompatActivity {
             }
             syncMinedBlocksCount(storage);
             lastBlockHash = storage.getLastBlockHash();
+            Log.d(MINING_TAG, "Chain updated, height: " + storage.getBlockCount()
+                    + " (single block from " + (obj.optString("validator", "?")) + ")");
             runOnUiThread(() -> {
                 updateSyncIndicator();
                 pushMiningStats();
@@ -1232,6 +1237,8 @@ public class MainActivity extends AppCompatActivity {
         lastBlockHash = storage.getLastBlockHash();
         Log.i(TAG, "Chain sync from " + from + ": added " + added
                 + " blocks, remoteHeight=" + remoteHeight);
+        Log.d(MINING_TAG, "Chain updated, height: " + storage.getBlockCount()
+                + " (sync from " + from + ", added=" + added + ")");
         runOnUiThread(() -> {
             updateSyncIndicator();
             pushMiningStats();
@@ -1316,6 +1323,8 @@ public class MainActivity extends AppCompatActivity {
         }
         syncMinedBlocksCount(storage);
         lastBlockHash = storage.getLastBlockHash();
+        Log.d(MINING_TAG, "Chain updated, height: " + storage.getBlockCount()
+                + " (P2P chain, added=" + added + ")");
         runOnUiThread(() -> {
             updateSyncIndicator();
             pushMiningStats();

@@ -27,6 +27,7 @@ public final class ChainSyncManager {
     public static final String CHAIN_RESP_PREFIX = "__triger_chain_resp__";
 
     private static final String TAG = "ChainSyncManager";
+    private static final String MINING_TAG = "Mining";
     private static final int MAX_CHAIN_SYNC_BLOCKS = 10;
     private static final long VALIDATOR_RESYNC_INTERVAL_MS = 5000L;
     private static final int MAX_EMPTY_CHAIN_RESPONSES = 3;
@@ -121,6 +122,8 @@ public final class ChainSyncManager {
             responseSender.accept(CHAIN_RESP_PREFIX + response.toString());
             log("Chain: CHAIN_RESP sent" + describeTarget(from) + ", height=" + height
                     + ", blocks=" + blocks.length() + ", validators=" + validators.length());
+            Log.d(MINING_TAG, "Chain height reported: " + height
+                    + describeTarget(from) + ", blocks=" + blocks.length());
         } catch (Throwable t) {
             Log.w(TAG, "Chain: failed to handle request" + describeTarget(from), t);
         }
@@ -186,6 +189,9 @@ public final class ChainSyncManager {
                 blockApplier.accept(valid);
             }
             int after = storage.getBlockCount();
+            Log.d(MINING_TAG, "Chain updated, height: " + after
+                    + " (remoteHeight=" + remoteHeight + ", accepted=" + valid.size()
+                    + ", from=" + peer + ")");
             if (after > before && after < remoteHeight) {
                 requestChainFromPeer(peer, requestSender);
             }

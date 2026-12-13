@@ -527,9 +527,7 @@ object KeyManager {
                     Log.e("KeyManager", "Ignored exception in KeyManager", ignored)
                 }
             }
-            val balance = Math.max(0.0, getLocalBalance(context) + delta)
-            setLocalBalance(context, balance)
-            return balance
+            return applyLocalBalanceDelta(context, delta)
         } catch (t: Throwable) {
             return getLocalBalance(context)
         }
@@ -601,18 +599,22 @@ object KeyManager {
 
     @JvmStatic
     fun addLocalBalance(context: Context?, amount: Double) {
+        applyLocalBalanceDelta(context, amount)
+    }
+
+    /**
+     * Атомарно применяет изменение баланса под [BALANCE_LOCK].
+     * Read-modify-write не может потерять параллельное обновление.
+     */
+    @JvmStatic
+    fun applyLocalBalanceDelta(context: Context?, delta: Double): Double {
         if (context == null) {
-            return
+            return 0.0
         }
         synchronized(BALANCE_LOCK) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val newBalance = getLocalBalance(context) + amount
-            prefs.edit()
-                .putString(
-                    KEY_LOCAL_BALANCE,
-                    BigDecimal.valueOf(newBalance).toPlainString()
-                )
-                .apply()
+            val balance = Math.max(0.0, getLocalBalance(context) + delta)
+            setLocalBalance(context, balance)
+            return balance
         }
     }
 

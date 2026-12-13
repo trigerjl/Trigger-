@@ -12,7 +12,7 @@ public final class TokenomicsMath {
     /** Максимальная эмиссия TRG. */
     public static final double MAX_SUPPLY = 21_000_000.0;
     /** Начальная награда за блок. */
-    public static final double BASE_REWARD = 25.0;
+    public static final double BASE_REWARD = EconomyConfig.BLOCK_REWARD_TRG;
     /** Халвинг каждые 420 000 блоков. */
     public static final int HALVING_INTERVAL = 420_000;
 

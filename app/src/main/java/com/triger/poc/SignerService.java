@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 public class SignerService extends Service {
 
     private static final String TAG = "TrigerService";
+    private static final String MINING_TAG = "Mining";
     private static final String CHANNEL_ID = "triger_channel";
     private static final int NOTIFICATION_ID = 1;
     public static final String ACTION_BLOCK_SIGNED = "TRIGER_BLOCK_SIGNED";
@@ -395,6 +396,8 @@ public class SignerService extends Service {
                 .edit()
                 .putLong(KEY_NEXT_BLOCK_AT, nextAt)
                 .apply();
+        Log.d(MINING_TAG, "Next block scheduled in " + (Math.max(0L, delayMs) / 1000L)
+                + "s (at=" + nextAt + ")");
         try {
             current.schedule(this::runMiningTick, Math.max(0L, delayMs),
                     TimeUnit.MILLISECONDS);
@@ -407,10 +410,16 @@ public class SignerService extends Service {
         renewWakeLock();
         if (observerMode) {
             Log.d(TAG, "Observer mode: block creation skipped");
+            Log.d(MINING_TAG, "Mining tick skipped: observer mode (no real SIM)");
             return;
         }
         boolean keepMining = true;
         try {
+            BlockStorage tickStorage = new BlockStorage(this);
+            Log.d(MINING_TAG, "Mining tick: next height="
+                    + (tickStorage.getLastBlockIndex() + 1)
+                    + ", validatorCount=" + ValidatorManager.getValidatorCount(this)
+                    + ", localValidatorIndex=" + ValidatorManager.getLocalValidatorIndex(this));
             long lastBlockTime = getLastBlockTime(this);
             long sinceLastBlockMs = System.currentTimeMillis() - lastBlockTime;
             if (lastBlockTime > 0L && sinceLastBlockMs >= 0L
@@ -419,12 +428,15 @@ public class SignerService extends Service {
                         RETRY_DELAY_MAX_SECONDS);
                 Log.d(TAG, "Another block was created " + sinceLastBlockMs
                         + " ms ago, retry in " + (retryMs / 1000L) + "s");
+                Log.d(MINING_TAG, "Block creation delayed: recent block "
+                        + sinceLastBlockMs + " ms ago, retry in " + (retryMs / 1000L) + "s");
                 scheduleNextMining(retryMs);
                 return;
             }
             keepMining = attemptBlockCreation();
         } catch (Throwable t) {
             Log.e(TAG, "Mining tick failed", t);
+            Log.e(MINING_TAG, "Mining tick failed: " + t, t);
         }
         if (keepMining) {
             scheduleNextMining(nextBlockDelayMs());
@@ -437,12 +449,22 @@ public class SignerService extends Service {
         List<String> chain = storage.getAllBlocks();
         double reward = Tokenomics.getBlockReward(index);
         boolean canMint = Tokenomics.canMintReward(chain, reward);
+        int validatorCount = ValidatorManager.getValidatorCount(this);
+        int localValidatorIndex = ValidatorManager.getLocalValidatorIndex(this);
+        boolean localTurn = ValidatorManager.isLocalValidatorTurn(this, index);
+        Log.d(MINING_TAG, "Creating block at height: " + index
+                + " (validatorCount=" + validatorCount
+                + ", localValidatorIndex=" + localValidatorIndex
+                + ", isLocalValidatorTurn=" + localTurn
+                + ", canMintReward=" + canMint + ")");
         Log.d("Signer", "Mining check: blockIndex=" + index + ", reward="
                 + Tokenomics.formatAmount(reward) + ", canMintReward=" + canMint);
         if (!canMint) {
             Log.w(TAG, "Emission limit reached: block " + index + " reward "
                     + Tokenomics.formatAmount(reward) + " TRG would exceed "
                     + Tokenomics.formatAmount(Tokenomics.MAX_SUPPLY) + " TRG");
+            Log.w(MINING_TAG, "Block not created at height " + index
+                    + ": emission limit reached");
             stopMiningWithNotification(R.string.emission_limit_reached);
             return false;
         }
@@ -452,8 +474,15 @@ public class SignerService extends Service {
             address = KeyManager.getOrCreateAddress(this);
         } catch (SecureStorageUnavailableException e) {
             Log.e(TAG, "Secure storage unavailable, mining stopped", e);
+            Log.e(MINING_TAG, "Block not created at height " + index
+                    + ": secure storage unavailable", e);
             stopMining(this);
             return false;
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Failed to get validator address, will retry", e);
+            Log.e(MINING_TAG, "Block not created at height " + index
+                    + ": address/key unavailable, will retry", e);
+            return true;
         }
         Mempool mempool = new Mempool(this);
         List<JSONObject> selected = TransferManager.selectValidTransactions(
@@ -468,6 +497,9 @@ public class SignerService extends Service {
             irohNode.broadcastBlock(blockJson);
             Intent intent = new Intent(ACTION_BLOCK_SIGNED);
             LocalBroadcastManager.getInstance(this).sendBroadcast(intent);
+        } else {
+            Log.w(MINING_TAG, "Block was not created at height " + index
+                    + " (reason logged above)");
         }
         return true;
     }
@@ -510,6 +542,8 @@ public class SignerService extends Service {
                 Log.w(TAG, "Iroh: duplicate block ignored, index=" + index + ", hash=" + blockHash);
                 return;
             }
+            Log.d(MINING_TAG, "Block saved: " + blockHash + " at height " + index
+                    + ", chain height=" + storage.getBlockCount());
             recordBlockReceived(this);
             TransferManager.onBlockConfirmed(this, blockJson);
             String localAddress;
@@ -541,12 +575,18 @@ public class SignerService extends Service {
     private String buildAndSaveBlock(String validator, String data) {
         if (observerMode) {
             Log.d(TAG, "Observer mode: buildAndSaveBlock skipped");
+            Log.d(MINING_TAG, "Block not created: observer mode");
             return null;
         }
         BlockStorage storage = new BlockStorage(this);
         int index = storage.getLastBlockIndex() + 1;
+        Log.d(MINING_TAG, "Building block at height: " + index);
         if (!ValidatorManager.isLocalValidatorTurn(this, index)) {
             Log.w(TAG, "PoA: not local validator turn for block " + index);
+            Log.w(MINING_TAG, "Block not created at height " + index
+                    + ": not local PoA turn (validatorCount="
+                    + ValidatorManager.getValidatorCount(this)
+                    + ", localIndex=" + ValidatorManager.getLocalValidatorIndex(this) + ")");
             return null;
         }
         List<String> chain = storage.getAllBlocks();
@@ -555,6 +595,8 @@ public class SignerService extends Service {
             Log.w(TAG, "Emission limit reached: block " + index + " reward "
                     + Tokenomics.formatAmount(reward) + " TRG would exceed "
                     + Tokenomics.formatAmount(Tokenomics.MAX_SUPPLY) + " TRG");
+            Log.w(MINING_TAG, "Block not created at height " + index
+                    + ": emission limit reached");
             stopMiningWithNotification(R.string.emission_limit_reached);
             return null;
         }
@@ -573,6 +615,8 @@ public class SignerService extends Service {
         ECKeyPair keyPair = KeyManager.getOrCreateKeyPair(this);
         if (keyPair == null) {
             Log.e(TAG, "Block not created: signing key unavailable");
+            Log.e(MINING_TAG, "Block not created at height " + index
+                    + ": signing key unavailable");
             return null;
         }
         String signature;
@@ -580,6 +624,8 @@ public class SignerService extends Service {
             signature = BlockStorage.signBlockHash(hash, keyPair);
         } catch (Exception e) {
             Log.e(TAG, "Block not created: failed to sign block hash", e);
+            Log.e(MINING_TAG, "Block not created at height " + index
+                    + ": failed to sign block hash", e);
             return null;
         }
 
@@ -604,8 +650,12 @@ public class SignerService extends Service {
         String json = obj.toString();
         if (!storage.saveBlock(json)) {
             Log.e(TAG, "Block not saved: duplicate index or hash");
+            Log.e(MINING_TAG, "Block not saved at height " + index
+                    + ": duplicate index or hash, hash=" + hash);
             return null;
         }
+        Log.d(MINING_TAG, "Block saved: " + hash + " at height " + index
+                + ", chain height=" + storage.getBlockCount());
         recordBlockReceived(this);
         if (validatorSimHash != null && !validatorSimHash.trim().isEmpty()) {
             ReputationManager.addReputation(this, validatorSimHash.trim(), 1);

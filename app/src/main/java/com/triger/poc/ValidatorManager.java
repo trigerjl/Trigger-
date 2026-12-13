@@ -55,8 +55,17 @@ public final class ValidatorManager {
         }
         synchronized (ValidatorManager.class) {
             SharedPreferences prefs = getPrefs(context);
-            if (prefs == null || prefs.contains(KEY_VALIDATORS)) {
+            if (prefs == null) {
                 return;
+            }
+            boolean hasKey = prefs.contains(KEY_VALIDATORS);
+            if (hasKey && !readValidatorEntries(prefs).isEmpty()) {
+                return;
+            }
+            // Пустой (или повреждённый) список не должен блокировать self-mining:
+            // без локального валидатора isLocalValidatorTurn() всегда false.
+            if (hasKey) {
+                Log.w(TAG, "PoA: validator list is empty, re-adding local device_id");
             }
             List<ValidatorEntry> validators = new ArrayList<>();
             String deviceId = DeviceIdentity.getOrCreateDeviceId(context);
@@ -65,6 +74,8 @@ public final class ValidatorManager {
                         deviceId.trim(), "", DeviceIdentity.isStrongBoxBacked(context)));
                 Log.i(TAG, "PoA: added local device_id to validator list"
                         + (DeviceIdentity.isStrongBoxBacked(context) ? " (StrongBox)" : ""));
+            } else {
+                Log.e(TAG, "PoA: cannot initialize validators, local device_id is empty");
             }
             writeValidatorEntries(prefs, validators);
         }
