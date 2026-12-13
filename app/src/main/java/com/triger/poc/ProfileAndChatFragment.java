@@ -66,6 +66,9 @@ public class ProfileAndChatFragment extends Fragment {
     private ImageView ivAvatar;
     private ImageView ivAvatarFrame;
     private TextView tvReputation;
+    private TextView tvMyReferralCode;
+    private TextView tvReferralStatus;
+    private EditText etReferralCode;
     private String endpointId = "";
     private CosmeticsController cosmeticsController;
     private ChatDatabase chatDatabase;
@@ -277,6 +280,7 @@ public class ProfileAndChatFragment extends Fragment {
         if (TextUtils.isEmpty(endpointId)) {
             endpointId = "";
         }
+        initReferralSection(view);
 
         SharedPreferences sp = requireContext().getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE);
         String savedUsername = sp.getString(SettingsActivity.KEY_USERNAME, "");
@@ -405,6 +409,103 @@ public class ProfileAndChatFragment extends Fragment {
                     android.content.ClipData.newPlainText("Endpoint ID", id));
         }
         Toast.makeText(requireContext(), R.string.profile_endpoint_copied,
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void initReferralSection(View view) {
+        tvMyReferralCode = view.findViewById(R.id.tv_my_referral_code);
+        tvReferralStatus = view.findViewById(R.id.tv_referral_status);
+        etReferralCode = view.findViewById(R.id.et_referral_code);
+
+        View btnCopy = view.findViewById(R.id.btn_copy_referral_code);
+        if (btnCopy != null) {
+            btnCopy.setOnClickListener(v -> copyReferralCode());
+        }
+        View btnApply = view.findViewById(R.id.btn_apply_referral);
+        if (btnApply != null) {
+            btnApply.setOnClickListener(v -> applyReferralCode());
+        }
+        if (etReferralCode != null) {
+            etReferralCode.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    applyReferralCode();
+                    return true;
+                }
+                return false;
+            });
+        }
+        refreshReferralSection();
+    }
+
+    private void refreshReferralSection() {
+        if (tvMyReferralCode != null) {
+            tvMyReferralCode.setText(TextUtils.isEmpty(endpointId)
+                    ? getString(R.string.referral_code_unavailable)
+                    : endpointId);
+        }
+        if (tvReferralStatus == null || !isAdded() || getContext() == null) {
+            return;
+        }
+        String referrer = TextUtils.isEmpty(endpointId)
+                ? null : ReferralManager.getReferrer(requireContext(), endpointId);
+        if (TextUtils.isEmpty(referrer)) {
+            tvReferralStatus.setText(R.string.referral_bonus_hint);
+            return;
+        }
+        String name = ProfileManager.getPeerUsername(referrer);
+        if (TextUtils.isEmpty(name)) {
+            name = ReferralManager.shortCode(referrer);
+        }
+        tvReferralStatus.setText(getString(R.string.referral_bonus_hint)
+                + "\n" + getString(R.string.referral_linked_format, name));
+    }
+
+    private void applyReferralCode() {
+        if (!isAdded() || getContext() == null || etReferralCode == null) {
+            return;
+        }
+        String code = etReferralCode.getText() == null
+                ? "" : etReferralCode.getText().toString().trim();
+        if (TextUtils.isEmpty(code) || TextUtils.isEmpty(endpointId)) {
+            Toast.makeText(requireContext(), R.string.referral_error,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ReferralManager.LinkResult result =
+                ReferralManager.linkReferrer(requireContext(), endpointId, code);
+        if (result == ReferralManager.LinkResult.SUCCESS) {
+            etReferralCode.setText("");
+            etReferralCode.clearFocus();
+            refreshReferralSection();
+            Toast.makeText(requireContext(), R.string.referral_success,
+                    Toast.LENGTH_SHORT).show();
+        } else if (result == ReferralManager.LinkResult.SELF) {
+            Toast.makeText(requireContext(), R.string.referral_self_error,
+                    Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(requireContext(), R.string.referral_error,
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void copyReferralCode() {
+        if (!isAdded() || getContext() == null) {
+            return;
+        }
+        refreshEndpointId();
+        if (TextUtils.isEmpty(endpointId)) {
+            Toast.makeText(requireContext(), R.string.referral_code_unavailable,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) requireContext()
+                        .getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(
+                    android.content.ClipData.newPlainText("Referral code", endpointId));
+        }
+        Toast.makeText(requireContext(), R.string.referral_copied,
                 Toast.LENGTH_SHORT).show();
     }
 
@@ -656,6 +757,7 @@ public class ProfileAndChatFragment extends Fragment {
         String name = etUsername == null || etUsername.getText() == null
                 ? "" : etUsername.getText().toString().trim();
         updateAvatar(name, id);
+        refreshReferralSection();
     }
 
     private void renderPeerList() {

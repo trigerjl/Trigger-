@@ -30,13 +30,14 @@ class ChatDatabase private constructor(context: Context) :
         const val TYPE_FILE = "file"
 
         private const val DB_NAME = "chat_history.db"
-        private const val DB_VERSION = 10
+        private const val DB_VERSION = 11
 
         private const val TABLE_MESSAGES = "messages"
         private const val TABLE_NEWS = "news"
         private const val TABLE_PEER_PROFILES = "peer_profiles"
         private const val TABLE_GROUPS = "groups"
         private const val TABLE_GROUP_MESSAGES = "group_messages"
+        private const val TABLE_REFERRALS = "referrals"
         private const val NEWS_AUTHOR_ADDRESS = "authorAddress"
         private const val NEWS_AUTHOR_NICKNAME = "authorNickname"
         private const val NEWS_SIGNATURE = "signature"
@@ -65,6 +66,9 @@ class ChatDatabase private constructor(context: Context) :
         private const val COL_GROUP_NAME = "name"
         private const val COL_TOPIC_ID = "topic_id"
         private const val COL_CREATED_AT = "created_at"
+        private const val COL_INVITER_ID = "inviter_id"
+        private const val COL_INVITEE_ID = "invitee_id"
+        private const val COL_REFERRAL_LEVEL = "level"
         private const val COL_MSG_DEDUP = "dedup_key"
         private const val COL_FILE_PATH = "file_path"
         private const val COL_FILE_SIZE = "file_size"
@@ -117,6 +121,22 @@ class ChatDatabase private constructor(context: Context) :
         createPeerProfilesTable(db)
         createGroupsTable(db)
         createGroupMessagesTable(db)
+        createReferralsTable(db)
+    }
+
+    private fun createReferralsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS " + TABLE_REFERRALS + " ("
+                + COL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + COL_INVITER_ID + " TEXT NOT NULL, "
+                + COL_INVITEE_ID + " TEXT NOT NULL UNIQUE, "
+                + COL_REFERRAL_LEVEL + " INTEGER NOT NULL, "
+                + COL_CREATED_AT + " INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_referrals_inviter ON " + TABLE_REFERRALS
+                + " (" + COL_INVITER_ID + ")"
+        )
     }
 
     private fun createGroupsTable(db: SQLiteDatabase) {
@@ -258,6 +278,9 @@ class ChatDatabase private constructor(context: Context) :
             addColumnIfMissing(db, TABLE_GROUP_MESSAGES, COL_FILE_SIZE, "INTEGER NOT NULL DEFAULT 0")
             addColumnIfMissing(db, TABLE_GROUP_MESSAGES, COL_FILE_MIME, "TEXT NOT NULL DEFAULT ''")
             addColumnIfMissing(db, TABLE_GROUP_MESSAGES, COL_FILE_MSG_ID, "TEXT NOT NULL DEFAULT ''")
+        }
+        if (oldVersion < 11) {
+            createReferralsTable(db)
         }
     }
 
@@ -1124,6 +1147,96 @@ class ChatDatabase private constructor(context: Context) :
             }
         }
         return result
+    }
+
+    /** Прямая реферальная связь: у приглашённого может быть только один пригласивший. */
+    fun getReferral(inviteeId: String?): Referral? {
+        val invitee = inviteeId?.trim().orEmpty()
+        if (invitee.isEmpty()) {
+            return null
+        }
+        return try {
+            getReadableDatabase().query(
+                TABLE_REFERRALS, null,
+                COL_INVITEE_ID + " = ?", arrayOf(invitee),
+                null, null, null, "1"
+            ).use { c ->
+                if (!c.moveToFirst()) null else rowToReferral(c)
+            }
+        } catch (ignored: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Сохраняет связь. [level] — глубина приглашённого в дереве (1..3),
+     * а процент выплаты определяется удалённостью от активного пользователя.
+     * Возвращает false, если invitee уже привязан к другому коду.
+     */
+    fun saveReferral(
+        inviterId: String?,
+        inviteeId: String?,
+        level: Int,
+        createdAt: Long
+    ): Boolean {
+        val inviter = inviterId?.trim().orEmpty()
+        val invitee = inviteeId?.trim().orEmpty()
+        if (inviter.isEmpty() || invitee.isEmpty() || inviter == invitee) {
+            return false
+        }
+        val values = ContentValues()
+        values.put(COL_INVITER_ID, inviter)
+        values.put(COL_INVITEE_ID, invitee)
+        values.put(COL_REFERRAL_LEVEL, level.coerceIn(1, 3))
+        values.put(COL_CREATED_AT, if (createdAt > 0L) createdAt else System.currentTimeMillis())
+        return try {
+            getWritableDatabase().insertWithOnConflict(
+                TABLE_REFERRALS, null, values, SQLiteDatabase.CONFLICT_IGNORE
+            ) != -1L
+        } catch (ignored: Throwable) {
+            false
+        }
+    }
+
+    private fun rowToReferral(c: Cursor): Referral {
+        return Referral(
+            c.getLong(c.getColumnIndexOrThrow(COL_ID)),
+            c.getString(c.getColumnIndexOrThrow(COL_INVITER_ID)),
+            c.getString(c.getColumnIndexOrThrow(COL_INVITEE_ID)),
+            c.getInt(c.getColumnIndexOrThrow(COL_REFERRAL_LEVEL)),
+            c.getLong(c.getColumnIndexOrThrow(COL_CREATED_AT))
+        )
+    }
+
+    class Referral {
+        @JvmField
+        val id: Long
+
+        @JvmField
+        val inviterId: String
+
+        @JvmField
+        val inviteeId: String
+
+        @JvmField
+        val level: Int
+
+        @JvmField
+        val createdAt: Long
+
+        constructor(
+            id: Long,
+            inviterId: String?,
+            inviteeId: String?,
+            level: Int,
+            createdAt: Long
+        ) {
+            this.id = id
+            this.inviterId = inviterId ?: ""
+            this.inviteeId = inviteeId ?: ""
+            this.level = level
+            this.createdAt = createdAt
+        }
     }
 
     private fun rowToGroupMessage(c: Cursor): GroupMessage {

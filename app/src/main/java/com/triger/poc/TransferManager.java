@@ -170,14 +170,49 @@ public final class TransferManager {
         return sendTransferInternal(context, from, keyPair, toAddress, amountText, memo, false);
     }
 
+    /**
+     * Реферальная выплата из уже полученной награды. Получатель может быть
+     * офлайн: транзакция остаётся в mempool и уйдёт в следующий блок.
+     */
+    public static Result sendReferralTransfer(Context context, String toAddress,
+                                               String amountText, String memo) {
+        if (context == null) {
+            return Result.error("");
+        }
+        CryptoUtils.setupBouncyCastle();
+        String from;
+        try {
+            from = normalizeAddress(KeyManager.getOrCreateAddress(context));
+        } catch (SecureStorageUnavailableException e) {
+            return Result.error(Result.CODE_SECURE_STORAGE,
+                    context.getString(R.string.transfer_error_secure_storage));
+        }
+        ECKeyPair keyPair = KeyManager.getOrCreateKeyPair(context);
+        if (keyPair == null) {
+            return Result.error(Result.CODE_SIGNING,
+                    context.getString(R.string.error_signing_key_unavailable));
+        }
+        return sendTransferInternal(context, from, keyPair, toAddress, amountText, memo,
+                true, false);
+    }
+
     private static Result sendTransferInternal(Context context, String from, ECKeyPair keyPair,
                                                String toAddress, String amountText, String memo) {
-        return sendTransferInternal(context, from, keyPair, toAddress, amountText, memo, true);
+        return sendTransferInternal(context, from, keyPair, toAddress, amountText, memo,
+                true, true);
     }
 
     private static Result sendTransferInternal(Context context, String from, ECKeyPair keyPair,
                                                String toAddress, String amountText, String memo,
                                                boolean enforceBalance) {
+        return sendTransferInternal(context, from, keyPair, toAddress, amountText, memo,
+                enforceBalance, true);
+    }
+
+    private static Result sendTransferInternal(Context context, String from, ECKeyPair keyPair,
+                                               String toAddress, String amountText, String memo,
+                                               boolean enforceBalance,
+                                               boolean requireRecipientOnline) {
         String to = normalizeAddress(toAddress);
         if (!isValidAddress(to)) {
             return Result.error(context.getString(R.string.error_invalid_recipient));
@@ -208,7 +243,7 @@ public final class TransferManager {
         IrohNode node = IrohNode.getInstance();
         node.start(context.getApplicationContext());
         node.startDiscovery();
-        if (!node.canSendTransfer(to)) {
+        if (requireRecipientOnline && !node.canSendTransfer(to)) {
             if (node.getConnectedPeers().isEmpty()) {
                 return Result.error(Result.CODE_NO_NETWORK,
                         context.getString(R.string.transfer_error_no_network));

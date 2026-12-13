@@ -224,6 +224,16 @@
     <string name="profile_endpoint_unavailable">Endpoint ID unavailable</string>
     <string name="profile_endpoint_copied">Endpoint ID copied</string>
     <string name="profile_saved">Profile saved</string>
+    <string name="referral_code">My referral code</string>
+    <string name="referral_enter">Enter inviter code</string>
+    <string name="referral_success">Referral link saved</string>
+    <string name="referral_error">Invalid or unavailable referral code</string>
+    <string name="referral_apply">Save</string>
+    <string name="referral_copied">Referral code copied</string>
+    <string name="referral_self_error">You cannot use your own referral code</string>
+    <string name="referral_code_unavailable">Referral code is not ready yet</string>
+    <string name="referral_linked_format">Inviter: %1$s</string>
+    <string name="referral_bonus_hint">Bonus for invitee activity (depends on network rewards)</string>
     <string name="cosmetics_achievements">My achievements</string>
     <string name="profile_show_achievements">My achievements</string>
     <string name="cosmetics_unlocked">Unlocked!</string>

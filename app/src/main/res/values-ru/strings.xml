@@ -221,6 +221,16 @@
     <string name="profile_endpoint_unavailable">Endpoint ID недоступен</string>
     <string name="profile_endpoint_copied">Endpoint ID скопирован</string>
     <string name="profile_saved">Профиль сохранён</string>
+    <string name="referral_code">Мой реферальный код</string>
+    <string name="referral_enter">Ввести код пригласившего</string>
+    <string name="referral_success">Реферальная связь сохранена</string>
+    <string name="referral_error">Неверный или недоступный реферальный код</string>
+    <string name="referral_apply">Сохранить</string>
+    <string name="referral_copied">Реферальный код скопирован</string>
+    <string name="referral_self_error">Нельзя использовать собственный реферальный код</string>
+    <string name="referral_code_unavailable">Реферальный код ещё не готов</string>
+    <string name="referral_linked_format">Пригласивший: %1$s</string>
+    <string name="referral_bonus_hint">Бонус за активность приглашенного (зависит от наград сети)</string>
     <string name="cosmetics_achievements">Мои достижения</string>
     <string name="profile_show_achievements">Мои достижения</string>
     <string name="cosmetics_unlocked">Разблокировано!</string>

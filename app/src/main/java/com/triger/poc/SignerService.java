@@ -683,6 +683,7 @@ public class SignerService extends Service {
         } else {
             KeyManager.recalculateBalanceFromChain(this, storage, validator);
         }
+        payReferralBonuses(minted, hash);
         try {
             long uptimeSec = (SystemClock.elapsedRealtime() / 1000L);
             Log.d(TAG, "Stability: block created, index = " + index + ", reward = " + minted + " TRG, uptime = " + uptimeSec);
@@ -696,6 +697,30 @@ public class SignerService extends Service {
                 + Tokenomics.formatAmount(Tokenomics.getCachedTotalSupply(this))
                 + " TRG)");
         return json;
+    }
+
+    private void payReferralBonuses(double reward, String blockHash) {
+        if (reward <= 0.0) {
+            return;
+        }
+        String inviteeId = irohNode.getEndpointId();
+        if (inviteeId == null || inviteeId.trim().isEmpty()) {
+            inviteeId = irohNode.getSelfEndpointId();
+        }
+        if (inviteeId == null || inviteeId.trim().isEmpty()) {
+            return;
+        }
+        try {
+            List<ReferralManager.ReferralPayout> payouts =
+                    ReferralManager.payReferrersForBlockReward(
+                            this, inviteeId.trim(), reward, blockHash);
+            if (!payouts.isEmpty()) {
+                Log.i(MINING_TAG, "Referral payouts queued: " + payouts.size()
+                        + " for block " + blockHash);
+            }
+        } catch (Throwable t) {
+            Log.w(MINING_TAG, "Referral payout failed", t);
+        }
     }
 
     private void stopMiningWithNotification(int messageRes) {
